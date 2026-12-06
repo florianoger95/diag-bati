@@ -65,7 +65,7 @@ export class ReportPage {
         getBlob: (id) => this.store.getBlob(id),
         lexicon: this.cabinet.lexicon(),
         firm: this.cabinet.firm(),
-        logo: this.cabinet.logo(), font: this.cabinet.font(), annex: this.cabinet.annex(),
+        logo: this.cabinet.logo(), logoSmall: this.cabinet.logoSmall(), font: this.cabinet.font(), annex: this.cabinet.annex(),
         history: await this.store.history(),
         onProgress: (label, done, total) => this.step.set({ label, done, total }),
       });

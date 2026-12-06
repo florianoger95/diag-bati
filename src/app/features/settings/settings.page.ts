@@ -37,6 +37,7 @@ export class SettingsPage {
   readonly lines = signal('');
   readonly busy = signal<AssetKey | null>(null);
   readonly logoUrl = signal<string | null>(null);
+  readonly logoSmallUrl = signal<string | null>(null);
   readonly formatBytes = formatBytes;
   readonly storageText = computed(() => {
     const info = this.storage.info();
@@ -57,6 +58,12 @@ export class SettingsPage {
       this.logoUrl.set(url);
       onCleanup(() => url && URL.revokeObjectURL(url));
     });
+    effect((onCleanup) => {
+      const logo = this.cabinet.logoSmall();
+      const url = logo ? URL.createObjectURL(logo.blob) : null;
+      this.logoSmallUrl.set(url);
+      onCleanup(() => url && URL.revokeObjectURL(url));
+    });
   }
 
   onFirm(name: string, lines: string): void {
@@ -75,7 +82,7 @@ export class SettingsPage {
     if (!file) return;
     this.busy.set(key);
     try {
-      if (key === 'logo') await this.cabinet.importLogo(file);
+      if (key === 'logo' || key === 'logoSmall') await this.cabinet.importLogo(file, key);
       else if (key === 'font') await this.cabinet.importFont(file);
       else await this.cabinet.importAnnex(file);
       this.dialogs.notify('Fichier importé.');

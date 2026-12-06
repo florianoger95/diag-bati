@@ -7,7 +7,7 @@ import { FirmInfo } from '../report/report-model';
 
 const FORMAT = 'diag-bati';
 const VERSION = 1;
-const ASSET_KEYS: AssetKey[] = ['logo', 'font', 'annex'];
+const ASSET_KEYS: AssetKey[] = ['logo', 'logoSmall', 'font', 'annex'];
 
 export class BackupConflictError extends Error {
   constructor(readonly reference: string) {

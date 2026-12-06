@@ -19,7 +19,10 @@ export class CabinetService {
   private readonly data = inject(DataService);
 
   readonly firm = signal<FirmInfo>({ name: '', lines: [] });
+  /** Logo de la page de garde. */
   readonly logo = signal<StoredAsset | undefined>(undefined);
+  /** Petit logo des autres pages. */
+  readonly logoSmall = signal<StoredAsset | undefined>(undefined);
   readonly font = signal<StoredAsset | undefined>(undefined);
   readonly annex = signal<StoredAsset | undefined>(undefined);
   readonly config = signal<ReportConfig | null>(null);
@@ -42,9 +45,12 @@ export class CabinetService {
 
   private async doLoad(): Promise<void> {
     const repo = this.data.repo;
-    const [firm, logo, font, annex] = await Promise.all([repo.getFirm(), repo.getAsset('logo'), repo.getAsset('font'), repo.getAsset('annex')]);
+    const [firm, logo, logoSmall, font, annex] = await Promise.all([
+      repo.getFirm(), repo.getAsset('logo'), repo.getAsset('logoSmall'), repo.getAsset('font'), repo.getAsset('annex'),
+    ]);
     if (firm) this.firm.set(firm);
     this.logo.set(logo);
+    this.logoSmall.set(logoSmall);
     this.font.set(font);
     this.annex.set(annex);
     try {
@@ -61,8 +67,8 @@ export class CabinetService {
     await this.data.repo.setFirm(firm);
   }
 
-  /** Logo : converti en PNG s'il n'est ni PNG ni JPEG (HEIC, WebP…). */
-  async importLogo(file: File): Promise<void> {
+  /** Logo (page de garde ou autres pages) : converti en PNG s'il n'est ni PNG ni JPEG (HEIC, WebP…). */
+  async importLogo(file: File, key: 'logo' | 'logoSmall' = 'logo'): Promise<void> {
     const bitmap = await createImageBitmap(file).catch(() => {
       throw new Error("Ce fichier n'est pas une image lisible.");
     });
@@ -76,7 +82,7 @@ export class CabinetService {
         blob = await new Promise<Blob>((r, e) => canvas.toBlob((b) => (b ? r(b) : e(new Error('Conversion impossible.'))), 'image/png'));
         canvas.width = canvas.height = 0;
       }
-      await this.save('logo', blob, { name: file.name, width: bitmap.width, height: bitmap.height });
+      await this.save(key, blob, { name: file.name, width: bitmap.width, height: bitmap.height });
     } finally {
       bitmap.close();
     }
@@ -118,6 +124,6 @@ export class CabinetService {
   }
 
   private signalFor(key: AssetKey) {
-    return key === 'logo' ? this.logo : key === 'font' ? this.font : this.annex;
+    return key === 'logo' ? this.logo : key === 'logoSmall' ? this.logoSmall : key === 'font' ? this.font : this.annex;
   }
 }

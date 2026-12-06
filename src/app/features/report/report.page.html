@@ -11,8 +11,13 @@
       </li>
       <li [class.ok]="cabinet.logo()" [class.warn]="!cabinet.logo()">
         <app-icon [name]="cabinet.logo() ? 'check' : 'alert'" />
-        <span class="what">Logo {{ cabinet.logo() ? 'importé' : 'absent' }}</span>
+        <span class="what">Logo de la page de garde {{ cabinet.logo() ? 'importé' : 'absent' }}</span>
         @if (!cabinet.logo()) { <a class="btn btn-small btn-ghost" routerLink="/reglages">Réglages</a> }
+      </li>
+      <li [class.ok]="cabinet.logoSmall()" [class.warn]="!cabinet.logoSmall()">
+        <app-icon [name]="cabinet.logoSmall() ? 'check' : 'alert'" />
+        <span class="what">Logo des autres pages {{ cabinet.logoSmall() ? 'importé' : 'absent' }}</span>
+        @if (!cabinet.logoSmall()) { <a class="btn btn-small btn-ghost" routerLink="/reglages">Réglages</a> }
       </li>
       <li [class.ok]="cabinet.font()" [class.warn]="!cabinet.font()">
         <app-icon [name]="cabinet.font() ? 'check' : 'alert'" />

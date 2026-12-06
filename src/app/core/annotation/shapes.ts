@@ -204,7 +204,20 @@ export function arrowHead(x1: number, y1: number, x2: number, y2: number, size: 
   ];
 }
 
-/** Couleurs utilisées dans un ensemble d'annotations (pour imprimer la légende). */
+/** Couleurs utilisées dans un ensemble d'annotations. */
 export function usedColors(shapes: Shape[]): string[] {
   return [...new Set(shapes.map((s) => s.color.toLowerCase()))];
+}
+
+/**
+ * Forme « de sens », qui porte une couleur de légende : tracés, formes, zones.
+ * Les pastilles (repérage des photos compris), tampons et textes n'en portent jamais (lot 7a).
+ */
+export function isLegendShape(s: Pick<Shape, 'kind'>): boolean {
+  return s.kind !== 'badge' && s.kind !== 'stamp' && s.kind !== 'text';
+}
+
+/** Couleurs à imprimer en légende (plans du rapport, légende de l'annotateur). */
+export function legendColors(shapes: Shape[]): string[] {
+  return usedColors(shapes.filter(isLegendShape));
 }

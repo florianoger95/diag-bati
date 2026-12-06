@@ -110,9 +110,10 @@ describe('sauvegarde d’un dossier', () => {
 });
 
 describe('sauvegarde des réglages', () => {
-  it('exporte et restaure cabinet, logo, police et annexe', async () => {
+  it('exporte et restaure cabinet, les deux logos, police et annexe', async () => {
     await source.setFirm({ name: 'Cabinet', lines: ['1 rue du Test'] });
     await source.setAsset('logo', new Blob(['PNG'], { type: 'image/png' }), { name: 'logo.png', width: 300, height: 120 });
+    await source.setAsset('logoSmall', new Blob(['JPG'], { type: 'image/jpeg' }), { name: 'petit.jpg', width: 120, height: 60 });
     await source.setAsset('font', new Blob(['TTF'], { type: 'font/ttf' }), { name: 'MAIAN.TTF', family: 'Maiandra GD' });
     const backup = await exportSettings(source);
     expect(inspectBackup(backup.bytes)).toMatchObject({ kind: 'settings' });
@@ -121,6 +122,7 @@ describe('sauvegarde des réglages', () => {
     const logo = await target.getAsset('logo');
     expect(logo).toMatchObject({ name: 'logo.png', width: 300 });
     expect(await logo?.blob.text()).toBe('PNG');
+    expect(await (await target.getAsset('logoSmall'))?.blob.text()).toBe('JPG');
     expect((await target.getAsset('font'))?.family).toBe('Maiandra GD');
     expect(await target.getAsset('annex')).toBeUndefined();
   });

@@ -20,7 +20,9 @@ export interface GenerateContext {
   config: ReportConfig;
   lexicon: CompiledLexicon | null;
   firm: FirmInfo;
+  /** Logo de la page de garde, et petit logo des autres pages. */
   logo?: StoredAsset;
+  logoSmall?: StoredAsset;
   font?: StoredAsset;
   annex?: StoredAsset;
   /** Visites précédentes (rapport d'une mise à jour). */
@@ -90,13 +92,14 @@ export async function generateReport(format: 'pdf' | 'docx', ctx: GenerateContex
     return flattenImage(blob.image, photo.annotations, target(photo), quality(photo));
   };
   const logo = await logoOf(ctx.logo);
+  const logoSmall = await logoOf(ctx.logoSmall);
   const fileName = `${model.fileBaseName}.${format}`;
 
   if (format === 'pdf') {
     const { renderPdf } = await import('../../core/report/render-pdf');
     const fonts = ctx.font ? { regular: await bytesOf(ctx.font.blob) } : await fallbackFonts();
     const bytes = await renderPdf(model, ctx.config, {
-      fonts, logo, imageSize,
+      fonts, logo, logoSmall, imageSize,
       annex: ctx.annex ? await bytesOf(ctx.annex.blob) : undefined,
       onProgress: (done, total) => progress('Préparation des images', done, total),
       loadImage: async (id) => {
@@ -119,7 +122,7 @@ export async function generateReport(format: 'pdf' | 'docx', ctx: GenerateContex
 
   const { renderDocx } = await import('../../core/report/render-docx');
   const blob = await renderDocx(model, ctx.config, {
-    imageSize, logo,
+    imageSize, logo, logoSmall,
     loadRaster: raster,
     onProgress: (done, total) => progress('Préparation des images', done, total),
     annexPages: async (pages) => {

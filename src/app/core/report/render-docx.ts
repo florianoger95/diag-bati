@@ -29,11 +29,16 @@ export interface RasterImage {
   height: number;
 }
 
+export interface DocxLogo { bytes: Uint8Array; type: 'png' | 'jpg'; width: number; height: number }
+
 export interface DocxAssets {
   imageSize(photoId: string): { width: number; height: number };
   /** Image aplatie (JPEG), une à la fois. */
   loadRaster(photoId: string): Promise<RasterImage>;
-  logo?: { bytes: Uint8Array; type: 'png' | 'jpg'; width: number; height: number };
+  /** Logo de la page de garde (en-tête de la première page). */
+  logo?: DocxLogo;
+  /** Petit logo des pages suivantes. */
+  logoSmall?: DocxLogo;
   /** Pages de l'annexe lexique converties en images. */
   annexPages?: (pages: 'all' | number[]) => Promise<RasterImage[]>;
   onProgress?(done: number, total: number): void;
@@ -68,7 +73,8 @@ function styles(config: ReportConfig): IStylesOptions {
       style('Note', 'Note', { size: size - 1, bold: true, italics: true }),
       style('TitreRapport', 'Titre rapport', { size: size + 12, bold: true, underline: { type: UnderlineType.SINGLE } }, { alignment: AlignmentType.CENTER, spacing: { before: 240, after: 120 } }),
       style('TitreSection', 'Titre section', { size: size + 6, bold: true, italics: true, underline: { type: UnderlineType.SINGLE }, color: hex(config.colors.heading) }, { spacing: { before: 240, after: 120 }, keepNext: true }),
-      style('TitreInstance', 'Titre instance', { size: size + 2, bold: true, underline: { type: UnderlineType.SINGLE } }, { spacing: { before: 200, after: 80 }, keepNext: true }),
+      // une ligne d'espace de plus avant un titre de sous-chapitre (lot 7a, remarque 17)
+      style('TitreInstance', 'Titre instance', { size: size + 2, bold: true, underline: { type: UnderlineType.SINGLE } }, { spacing: { before: 480, after: 80 }, keepNext: true }),
       style('SousTitre', 'Sous-titre', { size, bold: true }, { spacing: { before: 120, after: 60 }, keepNext: true }),
     ],
   };
@@ -135,6 +141,23 @@ export async function renderDocx(model: ReportModel, config: ReportConfig, asset
       case 'spacer':
         for (let i = 0; i < block.lines; i++) children.push(new Paragraph({ style: 'Corps' }));
         break;
+      case 'box': {
+        // encadré : tableau d'une cellule bordée
+        const line = { style: BorderStyle.SINGLE, size: 6, color: hex(config.colors.text) };
+        children.push(new Table({
+          width: { size: 100, type: WidthType.PERCENTAGE },
+          rows: [new TableRow({ cantSplit: true, children: [new TableCell({
+            borders: { top: line, bottom: line, left: line, right: line },
+            margins: { top: 100, bottom: 100, left: 140, right: 140 },
+            children: [
+              new Paragraph({ style: 'Corps', keepNext: true, children: [new TextRun({ text: block.title, bold: true })] }),
+              ...block.paragraphs.map((r) => new Paragraph({ style: 'Corps', spacing: { after: 40 }, children: runs(r, config) })),
+            ],
+          })] })],
+        }));
+        children.push(new Paragraph({ style: 'Corps' }));
+        break;
+      }
       case 'pageBreak':
         children.push(new Paragraph({ children: [new PageBreak()] }));
         break;
@@ -186,15 +209,17 @@ export async function renderDocx(model: ReportModel, config: ReportConfig, asset
   }
 
   const [top, right, bottom, left] = config.page.marginsMm.map((m) => Math.round(m * TWIP_PER_MM));
-  const header = assets.logo
-    ? new Header({
-      children: [new Paragraph({
-        children: [new ImageRun({
-          type: assets.logo.type, data: assets.logo.bytes,
-          transformation: { width: Math.round((48 * assets.logo.width) / assets.logo.height), height: 48 },
-        })],
-      })],
-    })
+  // logo de la page de garde en première page, petit logo ensuite ; un logo absent n'est pas remplacé (lot 7a, remarque 12)
+  const logoHeader = (logo: DocxLogo | undefined, height: number) => new Header({
+    children: [new Paragraph({
+      children: logo ? [new ImageRun({
+        type: logo.type, data: logo.bytes,
+        transformation: { width: Math.round((height * logo.width) / logo.height), height },
+      })] : [],
+    })],
+  });
+  const headers = assets.logo || assets.logoSmall
+    ? { first: logoHeader(assets.logo, 64), default: logoHeader(assets.logoSmall, 36) }
     : undefined;
   const footer = new Footer({
     children: [new Paragraph({
@@ -208,8 +233,8 @@ export async function renderDocx(model: ReportModel, config: ReportConfig, asset
     title: model.fileBaseName,
     styles: styles(config),
     sections: [{
-      properties: { page: { margin: { top, right, bottom, left } } },
-      headers: header ? { default: header } : undefined,
+      properties: { page: { margin: { top, right, bottom, left } }, titlePage: !!headers },
+      headers,
       footers: { default: footer },
       children,
     }],

@@ -17,11 +17,11 @@
   </section>
 
   <section class="card stack" aria-labelledby="t-logo">
-    <h2 id="t-logo">Logo</h2>
+    <h2 id="t-logo">Logo de la page de garde</h2>
     <div class="file">
       @if (logoUrl(); as url) {
-        <img class="preview" [src]="url" alt="Logo du cabinet" />
-        <button class="btn btn-small btn-danger" type="button" (click)="remove('logo', 'le logo')">Retirer</button>
+        <img class="preview" [src]="url" alt="Logo de la page de garde" />
+        <button class="btn btn-small btn-danger" type="button" (click)="remove('logo', 'le logo de la page de garde')">Retirer</button>
       } @else {
         <span class="missing">Aucun logo</span>
       }
@@ -31,7 +31,25 @@
       </label>
       @if (busy() === 'logo') { <span class="hint">Import…</span> }
     </div>
-    <p class="hint">Affiché en haut de chaque page du rapport (PDF et Word). PNG ou JPEG de préférence.</p>
+    <p class="hint">En haut à gauche de la première page du rapport (PDF et Word). PNG ou JPEG de préférence.</p>
+  </section>
+
+  <section class="card stack" aria-labelledby="t-logo-small">
+    <h2 id="t-logo-small">Logo des autres pages</h2>
+    <div class="file">
+      @if (logoSmallUrl(); as url) {
+        <img class="preview" [src]="url" alt="Logo des autres pages" />
+        <button class="btn btn-small btn-danger" type="button" (click)="remove('logoSmall', 'le logo des autres pages')">Retirer</button>
+      } @else {
+        <span class="missing">Aucun logo</span>
+      }
+      <label class="btn btn-small">
+        {{ cabinet.logoSmall() ? 'Remplacer' : 'Importer une image' }}
+        <input type="file" accept="image/*" hidden (change)="pick($event, 'logoSmall')" data-testid="import-logo-small" />
+      </label>
+      @if (busy() === 'logoSmall') { <span class="hint">Import…</span> }
+    </div>
+    <p class="hint">Imprimé plus petit, en haut à gauche des pages suivantes et de l’annexe. Sans lui, ces pages n’ont pas de logo.</p>
   </section>
 
   <section class="card stack" aria-labelledby="t-police">

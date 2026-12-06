@@ -28,7 +28,8 @@ export interface NewPhoto {
   caption?: string;
 }
 
-export type AssetKey = 'logo' | 'font' | 'annex';
+/** `logo` : logo de la page de garde ; `logoSmall` : petit logo des autres pages (lot 7a). */
+export type AssetKey = 'logo' | 'logoSmall' | 'font' | 'annex';
 
 export interface AssetMeta {
   name: string;

@@ -14,6 +14,7 @@ Spécification complète : [docs/SPEC.md](docs/SPEC.md).
 - **Lot 6a** : charte 3DE (couleurs, polices, monogramme, pictogrammes), accueil en cartes de dossier.
 - **Lot 6b** : visite en liste de questions + détail d'une question, barre d'actions, plan de visite, mode portrait.
 - **Lot 6c** : annotateur aux outils libellés, « Situer » en deux étapes, synthèse en liste + détail, pages Photos / Plans / Conclusion en cartes.
+- **Lot 7a** : retours utilisateurs de décembre 2026, ajustements rapides du rapport (deux logos, encadré « Légende », ordre des récapitulatifs, légende des seules couleurs « de sens »).
 
 ## Charte 3DE (lot 6a)
 
@@ -111,13 +112,25 @@ Ouvrir l'app connecté jusqu'à voir **« Prête hors ligne »** en bas de l'acc
 ## Rapports PDF et Word
 
 - **Réglages** (roue dentée en haut à droite), à faire une fois :
-  - nom et coordonnées du cabinet, logo ;
+  - nom et coordonnées du cabinet ;
+  - deux logos : celui de la page de garde, et un plus petit pour les autres pages (la page Rapport signale celui qui manque) ;
   - police Maiandra GD : copier `C:\Windows\Fonts\MAIAN.TTF` dans iCloud Drive, puis l'importer ;
   - annexe lexique : PDF exporté de Word, depuis un document sans en-tête ni pied de page.
 
   Ces fichiers restent sur l'iPad et ne sont jamais publiés.
 - **Rapport** (menu de la visite) : « Générer le PDF » ou « Générer le Word ». Les deux se font hors ligne, et le fichier se partage vers Fichiers, AirDrop ou Mail.
 - Le rapport suit `public/config/report.config.json` : ordre des blocs, titres, couleurs, marges, taille des photos.
+- Ordre (lot 7a) :
+  - page de garde, terminée par l'encadré « Légende » (astérisque du lexique et définition des quatre urgences) ;
+  - fiches ;
+  - conclusion ;
+  - synthèse des désordres ;
+  - récapitulatif des sondages à réaliser ;
+  - récapitulatif des travaux ;
+  - annexe.
+
+  Les images rattachées à aucune question ne sont plus imprimées : il n'y a plus de reportage photographique.
+- Légende des plans : seules les formes, traits et zones comptent. Les pastilles (repérage des photos compris), tampons et textes n'y font jamais apparaître une couleur.
 - **Lexique** : `public/config/lexicon.json` liste les termes, avec leurs pluriels et variantes, ainsi que les exceptions comme « tableau électrique ».
   - Les astérisques sont posés à la génération, seulement si l'annexe est importée.
   - Pendant la saisie, les termes détectés s'affichent sous l'observation ; touchez-en un pour ne pas le marquer à cet endroit.

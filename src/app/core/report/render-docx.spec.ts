@@ -72,18 +72,44 @@ describe('renderDocx', () => {
     expect((doc.match(/<a:blip /g) ?? []).length).toBe(4); // 3 photos + 1 plan
   });
 
-  it('ajoute le logo en en-tête, la pagination en pied de page et les pages d’annexe en images', async () => {
+  it('logo de garde en en-tête de première page, petit logo sur les suivantes, pagination et annexe (lot 7a)', async () => {
     const zip = await unzip(await renderDocx(model, config, assets({
       logo: { bytes: JPEG, type: 'jpg', width: 300, height: 120 },
+      logoSmall: { bytes: JPEG, type: 'jpg', width: 300, height: 120 },
       annexPages: async () => [{ bytes: JPEG, width: 1240, height: 1754 }, { bytes: JPEG, width: 1240, height: 1754 }],
     })));
-    const header = Object.keys(zip.files).find((f) => /word\/header\d*\.xml/.test(f))!;
-    expect(await zip.file(header)!.async('string')).toContain('<a:blip');
+    const doc = await zip.file('word/document.xml')!.async('string');
+    expect(doc).toContain('<w:titlePg/>');
+    expect(doc).toMatch(/<w:headerReference w:type="first"/);
+    expect(doc).toMatch(/<w:headerReference w:type="default"/);
+    const headers = Object.keys(zip.files).filter((f) => /word\/header\d*\.xml/.test(f));
+    const extents = await Promise.all(headers.map(async (f) => Number(/<wp:extent cx="\d+" cy="(\d+)"/.exec(await zip.file(f)!.async('string'))?.[1] ?? 0)));
+    expect(extents.filter(Boolean).length).toBe(2);
+    expect(Math.min(...extents.filter(Boolean))).toBeLessThan(Math.max(...extents)); // le petit logo est plus petit
     const footer = Object.keys(zip.files).find((f) => /word\/footer\d*\.xml/.test(f))!;
     const footerXml = await zip.file(footer)!.async('string');
     expect(footerXml).toContain('PAGE');
     expect(footerXml).toContain('NUMPAGES');
-    const doc = await zip.file('word/document.xml')!.async('string');
     expect((doc.match(/<a:blip /g) ?? []).length).toBe(4 + 2); // photos, plan, 2 pages d'annexe
+  });
+
+  it('sans petit logo, les pages suivantes n’ont pas de logo', async () => {
+    const zip = await unzip(await renderDocx(model, config, assets({ logo: { bytes: JPEG, type: 'jpg', width: 300, height: 120 } })));
+    const headers = Object.keys(zip.files).filter((f) => /word\/header\d*\.xml/.test(f));
+    const withImage = (await Promise.all(headers.map(async (f) => (await zip.file(f)!.async('string')).includes('<a:blip')))).filter(Boolean);
+    expect(withImage.length).toBe(1);
+  });
+
+  it('encadré « Légende » en tableau d’une cellule bordée ; espace avant les titres de sous-chapitre', async () => {
+    const boxed: ReportModel = { ...model, blocks: [{ type: 'box', title: 'Légende', paragraphs: [[{ text: 'Immédiat', bold: true }, { text: ' : action dans les prochaines semaines' }]] }] };
+    const zip = await unzip(await renderDocx(boxed, config, assets()));
+    const doc = await zip.file('word/document.xml')!.async('string');
+    expect(doc).toContain('Légende');
+    expect(doc).toContain(' : action dans les prochaines semaines');
+    expect((doc.match(/<w:tbl>/g) ?? []).length).toBe(1);
+    expect(doc).toMatch(/<w:tcBorders>[\s\S]*w:val="single"/);
+    const styles = await zip.file('word/styles.xml')!.async('string');
+    const instance = /<w:style [^>]*w:styleId="TitreInstance"[\s\S]*?<\/w:style>/.exec(styles)![0];
+    expect(Number(/w:before="(\d+)"/.exec(instance)![1])).toBeGreaterThanOrEqual(400);
   });
 });

@@ -20,10 +20,15 @@ export type PdfImage =
   /** Plan vectoriel (PDF d'une page) et calque PNG optionnel des annotations. */
   | { kind: 'pdf'; bytes: Uint8Array; overlay?: Uint8Array };
 
+export interface LogoAsset { bytes: Uint8Array; type: 'png' | 'jpg'; width: number; height: number }
+
 export interface PdfAssets {
   /** Si seule la police normale est fournie (Maiandra GD), gras et italique sont simulés. */
   fonts: { regular: Uint8Array; bold?: Uint8Array; italic?: Uint8Array; boldItalic?: Uint8Array };
-  logo?: { bytes: Uint8Array; type: 'png' | 'jpg'; width: number; height: number };
+  /** Logo de la page de garde (page 1). */
+  logo?: LogoAsset;
+  /** Petit logo des pages suivantes et de l'annexe. */
+  logoSmall?: LogoAsset;
   imageSize(photoId: string): { width: number; height: number };
   /** Appelé une image à la fois, dans l'ordre du rapport. */
   loadImage(photoId: string): Promise<PdfImage>;
@@ -32,6 +37,8 @@ export interface PdfAssets {
 }
 
 const MM = 72 / 25.4;
+/** Hauteur réservée au petit logo des pages suivantes (points). */
+const SMALL_HEADER = 40;
 const A4 = { width: 595.28, height: 841.89 };
 
 /** Remplacements des caractères absents de la police. */
@@ -131,14 +138,15 @@ export async function renderPdf(model: ReportModel, config: ReportConfig, assets
 
   const pages = layoutReport(model.blocks, {
     pageWidth: A4.width, pageHeight: A4.height, margins: { top, right, bottom, left },
-    headerHeight: assets.logo ? 52 : 0, fontSize: config.font.size,
+    headerHeight: 64, pageHeaderHeight: SMALL_HEADER, fontSize: config.font.size,
     measure: (t, s, size) => fonts.measure(t, s, size),
-    imageSize: (id) => (id === '__logo' && assets.logo ? assets.logo : assets.imageSize(id)),
-    colors: config.colors, hasLogo: !!assets.logo, logoSize: assets.logo, photoColumns: config.photos.columns,
+    imageSize: (id) => assets.imageSize(id),
+    colors: config.colors, logos: { cover: assets.logo, pages: assets.logoSmall }, photoColumns: config.photos.columns,
   });
 
-  let logo: PDFImage | undefined;
-  if (assets.logo) logo = assets.logo.type === 'png' ? await doc.embedPng(assets.logo.bytes) : await doc.embedJpg(assets.logo.bytes);
+  const embed = (l?: LogoAsset) => (l ? (l.type === 'png' ? doc.embedPng(l.bytes) : doc.embedJpg(l.bytes)) : undefined);
+  const logo: PDFImage | undefined = await embed(assets.logo);
+  const logoSmall: PDFImage | undefined = await embed(assets.logoSmall);
   const annexDoc = assets.annex && pages.some((p) => p.kind === 'annex') ? await PDFDocument.load(assets.annex) : undefined;
 
   const totalImages = pages.reduce((n, p) => n + (p.kind === 'content' ? p.ops.filter((o) => o.op === 'image' && o.mode !== 'logo').length : 0), 0);
@@ -163,12 +171,17 @@ export async function renderPdf(model: ReportModel, config: ReportConfig, assets
           drawText(page, op, fonts);
           break;
         case 'rect':
-          page.drawRectangle({ x: op.x, y: H - op.y - op.h, width: op.w, height: op.h, color: hexColor(op.fill) });
+          page.drawRectangle({
+            x: op.x, y: H - op.y - op.h, width: op.w, height: op.h,
+            ...(op.fill ? { color: hexColor(op.fill) } : {}),
+            ...(op.stroke ? { borderColor: hexColor(op.stroke), borderWidth: 0.6 } : {}),
+          });
           break;
         case 'image': {
           const box = { x: op.x, y: H - op.y - op.h, width: op.w, height: op.h };
           if (op.mode === 'logo') {
-            if (logo) page.drawImage(logo, box);
+            const image = op.photoId === '__logo_small' ? logoSmall : logo;
+            if (image) page.drawImage(image, box);
             break;
           }
           const image = await assets.loadImage(op.photoId);
@@ -187,7 +200,7 @@ export async function renderPdf(model: ReportModel, config: ReportConfig, assets
     }
   }
 
-  // pagination « n / N » (et logo sur les pages d'annexe)
+  // pagination « n / N » (et petit logo sur les pages d'annexe)
   const all = doc.getPages();
   const footerFont = fonts.variant({});
   all.forEach((page, i) => {
@@ -197,10 +210,11 @@ export async function renderPdf(model: ReportModel, config: ReportConfig, assets
     page.drawText(fonts.sanitize(label, footerFont), {
       x: (page.getWidth() - width) / 2, y: bottom / 2, size, font: footerFont.font, color: hexColor(config.colors.text),
     });
-    if (logo && assets.logo && logoOn.includes(page)) {
-      const h = 52 * 0.75;
-      const w = Math.min(page.getWidth() / 3, (h * assets.logo.width) / assets.logo.height);
-      page.drawImage(logo, { x: left, y: page.getHeight() - top - (w * assets.logo.height) / assets.logo.width, width: w, height: (w * assets.logo.height) / assets.logo.width });
+    if (logoSmall && assets.logoSmall && logoOn.includes(page)) {
+      const { width: lw, height: lh } = assets.logoSmall;
+      const h = SMALL_HEADER * 0.75;
+      const w = Math.min(page.getWidth() / 3, (h * lw) / lh);
+      page.drawImage(logoSmall, { x: left, y: page.getHeight() - top - (w * lh) / lw, width: w, height: (w * lh) / lw });
     }
   });
 

@@ -61,7 +61,12 @@ const photos: Photo[] = [
   photo({ id: 'ph1', number: 1, instanceId: 'bat-a', itemId: 'couv-etat', caption: 'Souche' }),
   photo({ id: 'ph2', number: 2, instanceId: 'bat-a', itemId: 'couv-etat', order: 1 }),
   photo({ id: 'plan1', number: 3, instanceId: 'generalites', itemId: 'gen-plan', kind: 'plan', caption: 'Plan de masse',
-    annotations: [{ id: 's', kind: 'rect', x: 0, y: 0, w: 0.1, h: 0.1, color: '#FF0000', width: 0.005 }] }),
+    annotations: [
+      { id: 's', kind: 'rect', x: 0, y: 0, w: 0.1, h: 0.1, color: '#FF0000', width: 0.005 },
+      // pastille de repérage et texte : jamais dans la légende (lot 7a, remarques 5 et 24)
+      { id: 'b', kind: 'badge', x: 0.5, y: 0.5, n: 1, size: 0.03, color: '#0000FF', photoId: 'ph1' },
+      { id: 't', kind: 'text', x: 0.2, y: 0.2, text: 'Nord', size: 0.03, color: '#0000ff' },
+    ] }),
 ];
 
 const lexicon: Lexicon = {
@@ -149,7 +154,7 @@ describe('buildReport', () => {
     ]);
   });
 
-  it('imprime les plans en pleine largeur avec la légende des seules couleurs utilisées', () => {
+  it('imprime les plans en pleine largeur avec la légende des seules couleurs « de sens » (ni pastille, ni texte)', () => {
     const plan = model.blocks.find((b) => b.type === 'plan') as Extract<Block, { type: 'plan' }>;
     expect(plan.photo.number).toBe(1); // « Plan 1 » : suite propre aux plans
     expect(plan.legend).toEqual([{ color: '#ff0000', label: 'Fissure structurelle' }]);
@@ -169,11 +174,10 @@ describe('buildReport', () => {
 
   it('synthétise les désordres et les travaux par échéance, sécurité en premier', () => {
     const iDefects = all.indexOf('SYNTHÈSE DES DÉSORDRES');
-    // + 1 : définition des urgences
-    expect(all[iDefects + 2]).toBe('Court terme');
-    expect(all[iDefects + 3]).toContain('Bâtiment A — État des tuiles : Tuiles poreuses');
+    expect(all[iDefects + 1]).toBe('Court terme');
+    expect(all[iDefects + 2]).toBe('Bâtiment A — État des tuiles : Tuiles poreuses sous les chevrons*'); // sans n° de photos (remarque 20)
     const iWorks = all.indexOf('RÉCAPITULATIF DES TRAVAUX ET ÉCHÉANCES');
-    expect(all.slice(iWorks + 2, iWorks + 8)).toEqual([
+    expect(all.slice(iWorks + 1, iWorks + 7)).toEqual([
       'Mesures de sécurité à court terme', 'Surveiller la marquise (immédiat) — Bâtiment A',
       'Court terme', 'Reprendre le chéneau* — Bâtiment A',
       'Moyen terme', 'Démousser la couverture — Bâtiment A',
@@ -182,15 +186,37 @@ describe('buildReport', () => {
     expect(texts(none.blocks)).toContain('Aucun désordre relevé.');
   });
 
-  it('rappelle la définition des urgences sous la synthèse des désordres et le récapitulatif des travaux', () => {
-    const legend = 'Immédiat : action dans les prochaines semaines · Court terme : à prévoir dans le cadre des travaux · '
-      + 'Moyen terme : à faire dans les 5 ans · À surveiller : action si l’état de dégradation évolue';
-    expect(all.filter((t) => t === legend).length).toBe(2);
+  it('encadré « Légende » en fin de page de garde : urgences définies une fois, note de l’astérisque (remarque 14)', () => {
+    const iBox = model.blocks.findIndex((b) => b.type === 'box');
+    const box = model.blocks[iBox] as Extract<Block, { type: 'box' }>;
+    expect(box.title).toBe('Légende');
+    const lines = box.paragraphs.map((runs) => runs.map((r) => r.text).join(''));
+    expect(lines).toEqual([
+      '* Mots définis en annexe',
+      'Immédiat : action dans les prochaines semaines',
+      'Court terme : à prévoir dans le cadre des travaux',
+      'Moyen terme : à faire dans les 5 ans',
+      'À surveiller : action si l’état de dégradation évolue',
+    ]);
+    expect(box.paragraphs[1][0]).toMatchObject({ text: 'Immédiat', bold: true });
+    // avant le premier chapitre, et plus de ligne de définitions dans les récapitulatifs
+    expect(iBox).toBeLessThan(model.blocks.findIndex((b) => plain(b) === 'GÉNÉRALITÉS'));
+    expect(all.some((t) => t.startsWith('Immédiat : action dans les prochaines semaines ·'))).toBe(false);
+    expect(all).not.toContain('* Mots définis en annexe');
+    // sans mot du lexique, l’encadré ne garde que les urgences
+    const noAnnex = buildReport(input({ hasAnnex: false })).blocks.find((b) => b.type === 'box') as Extract<Block, { type: 'box' }>;
+    expect(noAnnex.paragraphs.length).toBe(4);
+  });
+
+  it('n’imprime plus de reportage photographique : les images rattachées à aucune question sont omises (remarque 19)', () => {
+    const m = buildReport(input({ photos: [...photos, photo({ id: 'g1', number: 9 }), photo({ id: 'g2', number: 1, kind: 'plan' })] }));
+    expect(texts(m.blocks)).not.toContain('REPORTAGE PHOTOGRAPHIQUE');
+    expect(m.photoIds).not.toContain('g1');
+    expect(m.photoIds).not.toContain('g2');
   });
 
   it('lexique : astérisques, note de couverture et annexe ; rien sans annexe importée', () => {
     expect(model.lexiconTerms).toEqual(['chevron', 'chenau']);
-    expect(all).toContain('* Mots définis en annexe');
     expect(model.blocks.at(-1)).toEqual({ type: 'annex', pages: 'all' });
     const used = buildReport(input({ config: { ...config, lexicon: { mark: 'every', annex: 'used' } } }));
     expect(used.blocks.at(-1)).toEqual({ type: 'annex', pages: [2] });
@@ -274,7 +300,7 @@ describe('buildReport', () => {
       if (b.type === 'photos') seen.push(...b.photos);
       if (b.type === 'plan') seen.push(b.photo);
     }
-    expect(seen.filter((p) => p.kind === 'photo').map((p) => p.number)).toEqual([1, 2, 3, 4]);
+    expect(seen.filter((p) => p.kind === 'photo').map((p) => p.number)).toEqual([1, 2, 3]); // g1, non rattachée, n'est plus imprimée
     expect(seen.filter((p) => p.kind === 'plan').map((p) => p.number)).toEqual([1, 2]);
     // renvois du texte cohérents avec les légendes
     expect(texts(m.blocks).find((t) => t.startsWith('- État des tuiles'))).toMatch(/— photo 1$/);
@@ -296,19 +322,20 @@ describe('buildReport', () => {
       expect(all2.find((t) => t.startsWith('- Humidité du mur'))).toBe('- Humidité du mur : Remontées en pied de mur — Désordre (à surveiller) — À sonder');
     });
 
-    it('liste les sondages à réaliser après le récapitulatif des travaux', () => {
-      const i = all2.indexOf('SONDAGES À RÉALISER');
-      expect(i).toBeGreaterThan(all2.indexOf('RÉCAPITULATIF DES TRAVAUX ET ÉCHÉANCES'));
+    it('récapitule les sondages entre la synthèse des désordres et le récapitulatif des travaux (remarque 21)', () => {
+      const i = all2.indexOf('RÉCAPITULATIF DES SONDAGES À RÉALISER');
+      expect(i).toBeGreaterThan(all2.indexOf('SYNTHÈSE DES DÉSORDRES'));
+      expect(i).toBeLessThan(all2.indexOf('RÉCAPITULATIF DES TRAVAUX ET ÉCHÉANCES'));
       expect(all2.slice(i + 1, i + 3)).toEqual([
         'Bâtiment A — Pathologies : Lattis à vérifier',
         'Façade nord — Humidité du mur : Remontées en pied de mur',
       ]);
-      const heading = m.blocks.find((b) => plain(b) === 'SONDAGES À RÉALISER');
+      const heading = m.blocks.find((b) => plain(b) === 'RÉCAPITULATIF DES SONDAGES À RÉALISER');
       expect(heading).toMatchObject({ type: 'heading', level: 1 });
     });
 
     it('omet la liste sans repère', () => {
-      expect(all).not.toContain('SONDAGES À RÉALISER');
+      expect(all.some((t) => t.includes('SONDAGES'))).toBe(false);
     });
   });
 
@@ -322,19 +349,19 @@ describe('buildReport', () => {
     const m = buildReport(input({ answers: multi }));
     const t = texts(m.blocks);
 
-    it('imprime chaque observation suivante en retrait, avec ses repères, après la ligne de l’item', () => {
+    it('imprime chaque observation suivante à la ligne, sans retrait, avec ses repères (remarque 18)', () => {
       const i = t.findIndex((x) => x.startsWith('- État des tuiles'));
       expect(t[i]).toBe('- État des tuiles : Mauvais. Tuiles poreuses sous les chevrons* — Désordre (court terme) — photos 1, 2');
       expect(t[i + 1]).toBe('Rive gauche : lattis pourri. — Désordre (immédiat) — À sonder');
       const p = m.blocks.find((b) => plain(b) === t[i + 1]) as Extract<Block, { type: 'paragraph' }>;
-      expect(p.indent).toBeGreaterThan(0);
+      expect(p.indent ?? 0).toBe(0);
     });
 
     it('une entrée par observation dans la synthèse des désordres et les sondages', () => {
       const iDefects = t.indexOf('SYNTHÈSE DES DÉSORDRES');
-      expect(t[iDefects + 2]).toBe('Immédiat');
-      expect(t[iDefects + 3]).toBe('Bâtiment A — État des tuiles : Rive gauche : lattis pourri. (photos 1, 2)');
-      const iProbes = t.indexOf('SONDAGES À RÉALISER');
+      expect(t[iDefects + 1]).toBe('Immédiat');
+      expect(t[iDefects + 2]).toBe('Bâtiment A — État des tuiles : Rive gauche : lattis pourri.');
+      const iProbes = t.indexOf('RÉCAPITULATIF DES SONDAGES À RÉALISER');
       expect(t[iProbes + 1]).toBe('Bâtiment A — État des tuiles : Rive gauche : lattis pourri. (photos 1, 2)');
     });
 

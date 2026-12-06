@@ -530,6 +530,8 @@ Ordre de grandeur : 120 photos ≈ 60 Mo par dossier.
 | 6b | Refonte UX 3DE — visite en liste + détail : barre unique, plan de visite, liste des questions, une question à la fois, barre d'actions, portrait | Fiche Couverture saisie entièrement en paysage puis en portrait, en mode avion, sans perte de fonction |
 | 6c | Refonte UX 3DE — annotateur, « Situer » en deux étapes, synthèse en liste + détail, plans, photos, conclusion | Photo annotée avec la nouvelle barre d'outils ; photo située sur le plan ; « Voir » de la synthèse ouvre la question |
 
+| 7a | Retours utilisateurs de décembre 2026, ajustements rapides du rapport : légende des seules couleurs « de sens », récapitulatif des sondages déplacé, observations sans retrait, espace avant les sous-chapitres, reportage photographique retiré, synthèse des désordres sans n° de photos, encadré « Légende » en tête, deux logos, libellé façade | Rapport PDF et Word d'un dossier réel : deux logos, encadré « Légende » sur la page de garde, sondages entre désordres et travaux ; plan avec pastilles rouges sans ligne de légende rouge |
+
 ### 9.1 Lot 5b — détail
 
 **Repère « À sonder »** (réponse du 07/11/2026 : « simple repère sur l'observation »)
@@ -760,3 +762,53 @@ src/assets/config/    report.config.json, lexicon.json, styles-cabinet.xml
 src/assets/fonts/     Overlock-*.ttf (OFL)
                       (police Maiandra, logo, annexe lexique : importés dans l'app, jamais dans le dépôt)
 ```
+
+### 9.4 Lot 7 — retours utilisateurs de décembre 2026
+
+Source : 27 remarques manuscrites, analysées puis validées une à une par les utilisateurs (`docs/RETOURS-UTILISATEURS-2026-12.md`, §5 et §6). Six lots, de 7a à 7f.
+
+#### Lot 7a — ajustements rapides du rapport
+
+Remarques 5, 24, 21, 18, 17, 19, 20, 14, 12 et 23. Elles s'appliquent à tous les dossiers dès qu'un rapport est régénéré, sauf la 23, qui passe par le modèle.
+
+- **Légende des couleurs (5, 24) :**
+  - seules les formes « de sens » comptent : flèche, trait, rectangle, ellipse, trait libre, zone ;
+  - les pastilles (repérage des photos compris), tampons et textes n'y entrent jamais ;
+  - même règle pour la légende du rapport (plans) et la légende en surimpression de l'annotateur ;
+  - l'annotateur ne propose de nommer une couleur qu'au premier tracé « de sens » (`legendColors()`, `isLegendShape()` dans `core/annotation/shapes.ts`).
+- **Récapitulatif des sondages (21) :**
+  - titre « RÉCAPITULATIF DES SONDAGES À RÉALISER » ;
+  - ordre des blocs : `cover, body, conclusion, defects, probes, works, lexicon` ;
+  - les sondages suivent la synthèse des désordres sans saut de page.
+- **Observations 2…n (18) :** à la ligne, sans retrait.
+- **Sous-chapitres (17) :** une ligne d'espace supplémentaire avant chaque titre d'instance (niveau 2), dans le PDF et dans le Word.
+- **Reportage photographique (19) :** section supprimée. Les images rattachées à aucune question ne s'impriment plus.
+- **Synthèse des désordres (20) :** plus de « (photos n, m) ». Le récapitulatif des sondages les garde.
+- **Encadré « Légende » (14) :**
+  - nouveau bloc `box`, placé en fin de page de garde ;
+  - il contient les quatre urgences et leur définition, une par ligne ;
+  - il contient aussi la note sur l'astérisque, si des mots du lexique sont marqués ;
+  - la ligne grise des définitions disparaît des récapitulatifs, et l'ancienne note isolée de la page de garde aussi ;
+  - PDF : cadre fin ; Word : tableau d'une cellule bordée.
+- **Deux logos (12) :**
+  - Réglages : « Logo de la page de garde » (`logo`) et « Logo des autres pages » (`logoSmall`, imprimé plus petit) ;
+  - PDF : le premier en tête de la page 1, le second en tête des pages suivantes et de l'annexe ;
+  - Word : en-tête de première page distinct (`titlePage`) ;
+  - un logo absent n'est pas remplacé par l'autre ;
+  - la page Rapport signale chaque logo manquant, avec un lien vers Réglages ;
+  - les deux logos font partie de la sauvegarde.
+- **Libellé (23) :**
+  - « Nature et état de la maçonnerie — pierres » devient « Nature et état de la façade » ;
+  - le modèle passe en 1.1.1 ;
+  - les dossiers existants recevront le libellé avec la reprise automatique du lot 7c.
+
+Tests écrits avant le code :
+- unitaires :
+  - `shapes.spec` : `legendColors` ;
+  - `build-report.spec` : légende sans pastille, ordre, titre, retrait, reportage, n° de photos, encadré ;
+  - `layout-pdf.spec` : logos par page, espace avant le niveau 2, cadre ;
+- E2E `lot7a.spec` :
+  - deux logos importés puis signalés sur la page Rapport ;
+  - Word : ordre et titres, encadré, aucun reportage ;
+  - annotateur : une pastille d'une couleur nouvelle ne demande pas de nom.
+

@@ -1,6 +1,6 @@
 // Construction du rapport (fonction pure) : données de la visite → modèle sémantique (docs/SPEC.md §6).
-import { usedColors } from '../annotation/shapes';
-import { ActionRow, Answer, MeasureRow, OTHER_VALUE, Photo, Project, URGENCIES, URGENCY_LABELS, URGENCY_LEGEND, Urgency, Visit } from '../model/data';
+import { legendColors } from '../annotation/shapes';
+import { ActionRow, Answer, MeasureRow, OTHER_VALUE, Photo, Project, URGENCIES, URGENCY_DEFINITIONS, URGENCY_LABELS, Urgency, Visit } from '../model/data';
 import { ResolvedItem, ResolvedSection, ResolvedTemplate } from '../model/template';
 import { answerKey, collectActions, collectDefects, collectProbes, hasValue, isRevised } from '../templates/template-engine';
 import { applyLexicon, CompiledLexicon, LexiconState, stripExclusions } from './lexicon';
@@ -154,7 +154,7 @@ class Builder {
   }
 
   planBlock(p: Photo): Block {
-    const colors = new Set(usedColors(p.annotations));
+    const colors = new Set(legendColors(p.annotations));
     const legend = this.input.project.legend.filter((l) => colors.has(l.color.toLowerCase()));
     return { type: 'plan', photo: this.reportPhoto(p), legend };
   }
@@ -202,7 +202,7 @@ function cover(b: Builder, masterPlan: Photo | undefined): number {
     b.blocks.push({ type: 'spacer', lines: 1 });
     b.blocks.push(b.planBlock(masterPlan));
   }
-  // la note du lexique est insérée ici une fois le corps rédigé
+  // l'encadré « Légende » est inséré ici une fois le corps rédigé (note du lexique selon les mots marqués)
   return b.blocks.length;
 }
 
@@ -257,7 +257,7 @@ function itemParagraph(b: Builder, instanceId: string, item: ResolvedItem): Run[
   return runs;
 }
 
-/** Observations 2…n : un paragraphe en retrait chacune, avec ses repères (désordre, à sonder). */
+/** Observations 2…n : un paragraphe chacune, à la ligne et sans retrait, avec ses repères (désordre, à sonder). */
 function extraParagraphs(b: Builder, instanceId: string, item: ResolvedItem): Block[] {
   const answer = b.answer(instanceId, item.id);
   const reference = b.reference(answer);
@@ -269,7 +269,7 @@ function extraParagraphs(b: Builder, instanceId: string, item: ResolvedItem): Bl
     const runs: Run[] = b.revisedRuns(obs, reference, before);
     if (o.defect) runs.push(text(`${obs ? ' ' : ''}— Désordre (${urgencyLower(o.defect.urgency)})`, { bold: true, color: b.colors.defect }));
     if (o.probe) runs.push(text(`${obs || o.defect ? ' ' : ''}— À sonder`, { bold: true, color: b.colors.accent }));
-    blocks.push({ type: 'paragraph', runs, indent: 14 });
+    blocks.push({ type: 'paragraph', runs });
   }
   return blocks;
 }
@@ -356,14 +356,7 @@ function body(b: Builder, skip: Set<string>): void {
       b.blocks.push(...blocks);
     }
   }
-  // photos générales de la visite (non rattachées)
-  const general = b.photosOf(null, null);
-  if (general.length) {
-    b.heading(1, 'REPORTAGE PHOTOGRAPHIQUE', { pageBreakBefore: config.sectionPageBreak });
-    const photos = general.filter((p) => p.kind === 'photo').map((p) => b.reportPhoto(p));
-    if (photos.length) b.blocks.push({ type: 'photos', photos });
-    for (const p of general.filter((x) => x.kind !== 'photo')) b.blocks.push(b.planBlock(p));
-  }
+  // pas de reportage photographique : une image rattachée à aucune question n'est pas imprimée (lot 7a, remarque 19)
 }
 
 function conclusion(b: Builder): void {
@@ -389,29 +382,27 @@ function defects(b: Builder): void {
     b.paragraph([text('Aucun désordre relevé.', { italic: true })]);
     return;
   }
-  b.paragraph([text(URGENCY_LEGEND)], { style: 'caption', align: 'left' });
+  // définitions des urgences : dans l'encadré « Légende » ; pas de n° de photos (lot 7a, remarques 14 et 20)
   for (const u of URGENCIES) {
     const group = list.filter((d) => d.urgency === u);
     if (!group.length) continue;
     b.heading(3, URGENCY_LABELS[u]);
     for (const d of group) {
-      const photos = b.photosOf(d.instanceId, d.itemId).filter((p) => p.kind === 'photo');
       const obs = d.observation.trim();
       b.paragraph([
         text(`${d.instanceLabel} — ${d.itemLabel}`, { bold: true }),
         text(obs ? ` : ${b.lex(obs)}` : ''),
-        text(photos.length ? ` (${b.photoRefs(photos)})` : '', { italic: true }),
       ], { bullet: true });
     }
   }
 }
 
-/** Sondages à réaliser : repères « À sonder » encore posés. Omis s'il n'y en a pas. */
+/** Récapitulatif des sondages à réaliser : repères « À sonder » encore posés. Omis s'il n'y en a pas. */
 function probes(b: Builder): void {
   const { template, visit, answers, config } = b.input;
   const list = collectProbes(template, visit, answers).filter((p) => !p.done);
   if (!list.length) return;
-  b.heading(1, config.headings.probes ?? 'SONDAGES À RÉALISER');
+  b.heading(1, config.headings.probes ?? 'RÉCAPITULATIF DES SONDAGES À RÉALISER');
   for (const p of list) {
     const photos = b.photosOf(p.instanceId, p.itemId).filter((x) => x.kind === 'photo');
     const obs = p.observation.trim();
@@ -430,7 +421,6 @@ function works(b: Builder): void {
   const maintenance = collectActions(template, visit, answers, 'maintenance');
   if (!safety.length && !recos.length && !maintenance.length) return;
   b.heading(1, config.headings.works, { pageBreakBefore: true });
-  b.paragraph([text(URGENCY_LEGEND)], { style: 'caption', align: 'left' });
   if (safety.length) {
     b.heading(3, config.headings.safety);
     for (const a of safety) b.paragraph([text(`${b.lex(a.text.trim())} (${urgencyLower(a.urgency)}) — ${a.instanceLabel}`)], { bullet: true });
@@ -460,16 +450,24 @@ function lexiconAnnex(b: Builder): void {
   b.blocks.push({ type: 'annex', pages });
 }
 
+/** Encadré « Légende » de la page de garde : astérisque du lexique (si des mots sont marqués) et urgences (lot 7a, remarque 14). */
+function legendBox(b: Builder): Block {
+  const paragraphs: Run[][] = [];
+  if (b.terms.length && b.input.lexicon) paragraphs.push([text(b.input.lexicon.lexicon.note)]);
+  for (const u of URGENCIES) paragraphs.push([text(URGENCY_LABELS[u], { bold: true }), text(` : ${URGENCY_DEFINITIONS[u]}`)]);
+  return { type: 'box', title: 'Légende', paragraphs };
+}
+
 export function buildReport(input: ReportInput): ReportModel {
   const b = new Builder(input);
   const { config, project } = input;
   const masterPlan = findMasterPlan(input.photos, config);
   const skip = new Set(masterPlan ? [masterPlan.id] : []);
-  let notePosition = -1;
+  let legendPosition = -1;
   for (const block of config.blocks) {
     switch (block) {
       case 'cover':
-        notePosition = cover(b, masterPlan);
+        legendPosition = cover(b, masterPlan);
         break;
       case 'body':
         body(b, skip);
@@ -491,11 +489,7 @@ export function buildReport(input: ReportInput): ReportModel {
         break;
     }
   }
-  if (notePosition >= 0 && b.terms.length && input.lexicon) {
-    b.blocks.splice(notePosition, 0, { type: 'spacer', lines: 2 }, {
-      type: 'paragraph', style: 'note', runs: [text(input.lexicon.lexicon.note, { bold: true, italic: true })],
-    });
-  }
+  if (legendPosition >= 0) b.blocks.splice(legendPosition, 0, { type: 'spacer', lines: 2 }, legendBox(b));
   const name = String(project.fields['projet'] ?? '').trim();
   const fileBaseName = `${project.reference}${name ? ` ${name}` : ''}`.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim();
   return { blocks: b.blocks, photoIds: [...b.photoIds], photoNumbers: Object.fromEntries(b.numbers), lexiconTerms: b.terms, fileBaseName };

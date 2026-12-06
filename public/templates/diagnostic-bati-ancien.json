@@ -1,7 +1,7 @@
 {
   "$schema": "./checklist-template.schema.json",
   "templateId": "diagnostic-bati-ancien",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "label": "Diagnostic du bâti ancien — étude terrain",
   "description": "Les 8 fiches terrain : généralités, couverture, façades, environnement, sous-sols, intérieur général, pièces, combles.",
   "optionSets": {
@@ -182,7 +182,7 @@
         { "id": "fac-soubassements", "label": "Nature et état des soubassements", "type": "enum", "options": "etat", "required": false },
         { "id": "fac-joints", "label": "Nature et état des joints", "type": "enum", "options": "etat", "required": false,
           "helpText": "Joints plus durs que la pierre ?" },
-        { "id": "fac-maconnerie", "label": "Nature et état de la maçonnerie — pierres", "type": "enum", "options": "etat", "required": false },
+        { "id": "fac-maconnerie", "label": "Nature et état de la façade", "type": "enum", "options": "etat", "required": false },
         { "id": "fac-alterations", "label": "Altérations de surface", "type": "multi", "required": false,
           "helpText": "Micro-fissures : souvent < 1 mm et en groupes, noter la longueur en cm. Fissures infiltrantes non traversantes : souvent > 1 mm.",
           "options": [

@@ -21,6 +21,8 @@ import {
   DEFAULT_COLORS,
   duplicate,
   hitTest,
+  isLegendShape,
+  legendColors,
   locatePhoto,
   nextBadge,
   STAMPS,
@@ -155,7 +157,7 @@ export class AnnotatorPage {
   });
   readonly usedLegend = computed(() => {
     const legend = this.store.project()?.legend ?? [];
-    const used = new Set(this.shapes().map((s) => s.color.toLowerCase()));
+    const used = new Set(legendColors(this.shapes()));
     return legend.filter((l) => used.has(l.color.toLowerCase()));
   });
   readonly otherPhotos = computed(() => this.store.photos()
@@ -672,7 +674,8 @@ export class AnnotatorPage {
     this.shapes.set(this.history.apply(next));
     this.syncHistory();
     this.scheduleSave();
-    if (added && askColorName) void this.maybeNameColor(added.color);
+    // seules les formes « de sens » portent une couleur de légende (pas les pastilles, tampons, textes)
+    if (added && askColorName && isLegendShape(added)) void this.maybeNameColor(added.color);
   }
 
   undo(): void {

@@ -53,6 +53,8 @@ export type Block =
   | { type: 'photos'; photos: ReportPhoto[] }
   | { type: 'plan'; photo: ReportPhoto; legend: LegendEntry[] }
   | { type: 'spacer'; lines: number }
+  /** Encadré (« Légende » en tête du rapport) : un titre et des lignes. */
+  | { type: 'box'; title: string; paragraphs: Run[][] }
   | { type: 'pageBreak' }
   | { type: 'annex'; pages: 'all' | number[] };
 

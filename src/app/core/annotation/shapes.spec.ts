@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AnnotationHistory } from './history';
 import {
-  arrowHead, bounds, duplicate, hitTest, linkedNumbersKey, locatedPhotoIds, locatePhoto, nextBadge, Point, Shape, simplify, translate, usedColors, withPhotoNumbers,
+  arrowHead, bounds, duplicate, hitTest, legendColors, linkedNumbersKey, locatedPhotoIds, locatePhoto, nextBadge, Point, Shape, simplify, translate, usedColors, withPhotoNumbers,
 } from './shapes';
 
 const rect: Shape = { id: 'r', kind: 'rect', x: 0.1, y: 0.2, w: 0.3, h: 0.1, color: '#E00000', width: 0.005 };
@@ -47,6 +47,19 @@ describe('géométrie des formes', () => {
 
   it('liste les couleurs utilisées sans doublon, en minuscules', () => {
     expect(usedColors([rect, badge, { ...rect, id: 'x', color: '#e00000' }])).toEqual(['#e00000', '#0070c0']);
+  });
+
+  it('légende : seules les formes « de sens » comptent, jamais pastilles, tampons ni textes (lot 7a)', () => {
+    const shapes: Shape[] = [
+      { id: 'b', kind: 'badge', x: 0.5, y: 0.5, n: 1, size: 0.03, color: '#E00000', photoId: 'p1' },
+      { id: 's', kind: 'stamp', x: 0.5, y: 0.5, text: 'À SONDER', size: 0.03, color: '#ffd400' },
+      { id: 't', kind: 'text', x: 0.5, y: 0.5, text: 'Nord', size: 0.03, color: '#000000' },
+      { id: 'z', kind: 'zone', points: [[0, 0], [1, 0], [1, 1]], fill: 'hatch', color: '#0070C0' },
+      { id: 'a', kind: 'arrow', x1: 0, y1: 0, x2: 1, y2: 1, width: 0.005, color: '#00a650' },
+      { id: 'f', kind: 'free', points: [[0, 0], [1, 1]], width: 0.005, color: '#0070c0' },
+    ];
+    expect(legendColors(shapes)).toEqual(['#0070c0', '#00a650']);
+    expect(legendColors([shapes[0], shapes[1], shapes[2]])).toEqual([]);
   });
 });
 

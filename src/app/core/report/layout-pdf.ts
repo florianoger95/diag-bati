@@ -13,21 +13,23 @@ export interface LayoutOptions {
   pageWidth: number;
   pageHeight: number;
   margins: { top: number; right: number; bottom: number; left: number };
-  /** Hauteur réservée au logo en haut de page. */
+  /** Hauteur réservée au logo de la page de garde (page 1). */
   headerHeight: number;
+  /** Hauteur réservée au petit logo des pages suivantes. */
+  pageHeaderHeight: number;
   fontSize: number;
   measure: (text: string, style: TextStyle, size: number) => number;
   imageSize: (photoId: string) => { width: number; height: number };
   colors: { text: string; heading: string; caption: string; revision: string };
-  hasLogo: boolean;
-  logoSize?: { width: number; height: number };
+  /** Logos importés : `cover` en page 1, `pages` (plus petit) ensuite. Un logo absent n'est pas remplacé par l'autre. */
+  logos: { cover?: { width: number; height: number }; pages?: { width: number; height: number } };
   photoColumns: number;
 }
 
 export type Op =
   | { op: 'text'; x: number; y: number; text: string; size: number; bold?: boolean; italic?: boolean; underline?: boolean; color: string }
   | { op: 'image'; x: number; y: number; w: number; h: number; photoId: string; mode: 'photo' | 'plan' | 'logo' }
-  | { op: 'rect'; x: number; y: number; w: number; h: number; fill: string };
+  | { op: 'rect'; x: number; y: number; w: number; h: number; fill?: string; stroke?: string };
 
 export type PageLayout = { kind: 'content'; ops: Op[] } | { kind: 'annex'; pages: 'all' | number[] };
 
@@ -45,16 +47,22 @@ class Layout {
   private ops: Op[] = [];
   private y = 0;
   private fresh = true;
-  readonly top: number;
+  /** Haut de la zone de texte de la page courante (sous son logo). */
+  top: number;
   readonly bottom: number;
   readonly left: number;
   readonly width: number;
 
   constructor(private readonly o: LayoutOptions) {
-    this.top = o.margins.top + (o.hasLogo ? o.headerHeight : 0);
+    this.top = this.topOf(0);
     this.bottom = o.pageHeight - o.margins.bottom;
     this.left = o.margins.left;
     this.width = o.pageWidth - o.margins.left - o.margins.right;
+  }
+
+  private topOf(pageIndex: number): number {
+    const logo = pageIndex === 0 ? this.o.logos.cover : this.o.logos.pages;
+    return this.o.margins.top + (logo ? (pageIndex === 0 ? this.o.headerHeight : this.o.pageHeaderHeight) : 0);
   }
 
   get contentHeight(): number {
@@ -70,15 +78,19 @@ class Layout {
   }
 
   newPage(): void {
+    const index = this.pages.filter((p) => p.kind === 'content').length;
     this.ops = [];
     this.pages.push({ kind: 'content', ops: this.ops });
+    this.top = this.topOf(index);
     this.y = this.top;
     this.fresh = true;
-    if (this.o.hasLogo) {
-      const logo = this.o.logoSize ?? { width: 1, height: 1 };
-      const h = this.o.headerHeight * 0.75;
+    // logo de la page de garde en page 1, petit logo ensuite (lot 7a, remarque 12)
+    const logo = index === 0 ? this.o.logos.cover : this.o.logos.pages;
+    if (logo) {
+      const h = (index === 0 ? this.o.headerHeight : this.o.pageHeaderHeight) * 0.75;
       const w = Math.min(this.width / 2, (h * logo.width) / logo.height);
-      this.ops.push({ op: 'image', x: this.left, y: this.o.margins.top, w, h: (w * logo.height) / logo.width, photoId: '__logo', mode: 'logo' });
+      const photoId = index === 0 ? '__logo' : '__logo_small';
+      this.ops.push({ op: 'image', x: this.left, y: this.o.margins.top, w, h: (w * logo.height) / logo.width, photoId, mode: 'logo' });
     }
   }
 
@@ -285,6 +297,25 @@ function layoutPlan(l: Layout, photo: ReportPhoto, legend: LegendEntry[], o: Lay
   l.advance(GAP);
 }
 
+/** Encadré : titre en gras puis une ligne par paragraphe, dans un cadre fin. Tenu sur une seule page. */
+function layoutBox(l: Layout, title: string, paragraphs: Run[][], o: LayoutOptions): void {
+  const pad = 8;
+  const size = o.fontSize - 0.5;
+  const lh = size * LINE;
+  const inner = l.width - 2 * pad;
+  const lines = [
+    ...l.wrap([{ text: title, bold: true, color: o.colors.text }], size, inner),
+    ...paragraphs.flatMap((runs) => l.wrap(segments(runs, {}, o.colors), size, inner)),
+  ];
+  const height = lines.length * lh + 2 * pad;
+  l.ensure(height + GAP);
+  const top = l.cursor();
+  l.push({ op: 'rect', x: l.left, y: top, w: l.width, h: height, stroke: o.colors.text });
+  l.setCursor(top + pad);
+  l.writeLines(lines, size, l.left + pad, inner);
+  l.setCursor(top + height + GAP);
+}
+
 export function layoutReport(blocks: Block[], o: LayoutOptions): PageLayout[] {
   const l = new Layout(o);
   blocks.forEach((block, index) => {
@@ -300,7 +331,8 @@ export function layoutReport(blocks: Block[], o: LayoutOptions): PageLayout[] {
         const { size, base } = headingStyle(block.level, o);
         l.ensure(0);
         if (block.pageBreakBefore && !l.atTop) l.newPage();
-        if (!l.atTop) l.setCursor(l.cursor() + o.fontSize * 0.9);
+        // une ligne d'espace de plus avant un titre de sous-chapitre (lot 7a, remarque 17)
+        if (!l.atTop) l.setCursor(l.cursor() + o.fontSize * 0.9 + (block.level === 2 ? o.fontSize * LINE * 1.5 : 0));
         const lines = l.wrap(segments(block.runs, base, o.colors), size, l.width);
         // garder le titre avec au moins deux lignes de ce qui suit
         const next = blocks[index + 1];
@@ -320,6 +352,9 @@ export function layoutReport(blocks: Block[], o: LayoutOptions): PageLayout[] {
       }
       case 'photos':
         layoutPhotos(l, block.photos, o);
+        break;
+      case 'box':
+        layoutBox(l, block.title, block.paragraphs, o);
         break;
       case 'plan':
         layoutPlan(l, block.photo, block.legend, o);

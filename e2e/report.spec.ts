@@ -36,7 +36,7 @@ test('mode avion : réglages du cabinet, lexique à la saisie, rapport PDF et Wo
   await page.getByLabel('Nom du cabinet').fill('Cabinet Test');
   await page.getByLabel('Coordonnées (une ligne par information)').fill('1 rue du Test\ncontact@test.fr');
   await page.getByTestId('import-logo').setInputFiles({ name: 'logo.jpg', mimeType: 'image/jpeg', buffer: jpeg });
-  await expect(page.getByAltText('Logo du cabinet')).toBeVisible();
+  await expect(page.getByAltText('Logo de la page de garde')).toBeVisible();
   await page.getByTestId('import-font').setInputFiles({ name: 'MAIAN.TTF', mimeType: 'font/ttf', buffer: font });
   await expect(page.getByText('Overlock', { exact: true })).toBeVisible();
   await page.getByTestId('import-annex').setInputFiles({ name: 'annexe.pdf', mimeType: 'application/pdf', buffer: annexPdf });
