@@ -15,6 +15,7 @@ Spécification complète : [docs/SPEC.md](docs/SPEC.md).
 - **Lot 6b** : visite en liste de questions + détail d'une question, barre d'actions, plan de visite, mode portrait.
 - **Lot 6c** : annotateur aux outils libellés, « Situer » en deux étapes, synthèse en liste + détail, pages Photos / Plans / Conclusion en cartes.
 - **Lot 7a** : retours utilisateurs de décembre 2026, ajustements rapides du rapport (deux logos, encadré « Légende », ordre des récapitulatifs, légende des seules couleurs « de sens »).
+- **Lot 7b** : photos imprimées sous leur paragraphe, plans et vues d'ensemble en tête de fiche, fenêtre de légende à chaque prise de vue, sommaire avec liste des plans.
 
 ## Charte 3DE (lot 6a)
 
@@ -122,6 +123,7 @@ Ouvrir l'app connecté jusqu'à voir **« Prête hors ligne »** en bas de l'acc
 - Le rapport suit `public/config/report.config.json` : ordre des blocs, titres, couleurs, marges, taille des photos.
 - Ordre (lot 7a) :
   - page de garde, terminée par l'encadré « Légende » (astérisque du lexique et définition des quatre urgences) ;
+  - sommaire : chapitres, sous-chapitres, liste des plans et annexe, avec leur page (lot 7b ; dans Word, accepter la mise à jour des champs à l'ouverture) ;
   - fiches ;
   - conclusion ;
   - synthèse des désordres ;
@@ -130,6 +132,7 @@ Ouvrir l'app connecté jusqu'à voir **« Prête hors ligne »** en bas de l'acc
   - annexe.
 
   Les images rattachées à aucune question ne sont plus imprimées : il n'y a plus de reportage photographique.
+  Dans une fiche : plans et croquis, puis vues d'ensemble, puis chaque question suivie de ses photos, puis la synthèse de la fiche (lot 7b). Une photo sans légende saisie prend le libellé de sa question.
 - Légende des plans : seules les formes, traits et zones comptent. Les pastilles (repérage des photos compris), tampons et textes n'y font jamais apparaître une couleur.
 - **Lexique** : `public/config/lexicon.json` liste les termes, avec leurs pluriels et variantes, ainsi que les exceptions comme « tableau électrique ».
   - Les astérisques sont posés à la génération, seulement si l'annexe est importée.

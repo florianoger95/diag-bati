@@ -15,7 +15,7 @@ const options: LayoutOptions = {
 };
 
 const p = (t: string): Block => ({ type: 'paragraph', runs: [{ text: t }] });
-const photo = (n: number): ReportPhoto => ({ photoId: `ph${n}`, number: n, kind: 'photo', caption: `Légende ${n}`, ref: 'État des tuiles' });
+const photo = (n: number): ReportPhoto => ({ photoId: `ph${n}`, number: n, kind: 'photo', caption: `Légende ${n}` });
 const content = (pages: PageLayout[]) => pages.filter((pg): pg is Extract<PageLayout, { kind: 'content' }> => pg.kind === 'content');
 const textOps = (pg: { ops: Op[] }) => pg.ops.filter((o): o is Extract<Op, { op: 'text' }> => o.op === 'text');
 const imageOps = (pg: { ops: Op[] }) => pg.ops.filter((o): o is Extract<Op, { op: 'image' }> => o.op === 'image' && o.mode !== 'logo');
@@ -67,7 +67,7 @@ describe('layoutReport', () => {
     expect(textOps(withTitle).some((o) => o.text === 'suite')).toBe(true);
   });
 
-  it('dispose les photos en grille de 2 colonnes avec numéro, légende et renvoi', () => {
+  it('dispose les photos en grille de 2 colonnes avec numéro et légende', () => {
     const [page] = content(layoutReport([{ type: 'photos', photos: [photo(1), photo(2), photo(3)] }], options));
     const imgs = imageOps(page);
     expect(imgs.map((i) => i.photoId)).toEqual(['ph1', 'ph2', 'ph3']);
@@ -78,7 +78,6 @@ describe('layoutReport', () => {
     const captions = textOps(page).map((o) => o.text).join(' ');
     expect(captions).toContain('Photo 1');
     expect(captions).toContain('Légende 1');
-    expect(captions).toContain('État des tuiles');
   });
 
   it('garde une photo avec sa légende sur la même page', () => {
@@ -156,6 +155,49 @@ describe('layoutReport', () => {
       expect(o.y).toBeLessThanOrEqual(frame.y + frame.h);
       expect(o.x).toBeGreaterThan(frame.x);
     }
+  });
+
+  it('sommaire seul sur sa page : numéros de page alignés à droite, points de conduite, annexe comprise (lot 7b)', () => {
+    const filler = Array.from({ length: 40 }, (_, i) => p(`ligne ${i}`));
+    const pages = layoutReport([
+      p('garde'),
+      { type: 'toc', title: 'SOMMAIRE', entries: [
+        { level: 1, text: 'CHAPITRE A', anchor: 'h1' }, { level: 2, text: 'BÂTIMENT A', anchor: 'h2' }, { level: 1, text: 'ANNEXE', anchor: 'annex' },
+      ], plansTitle: 'LISTE DES PLANS', plans: [{ level: 1, text: 'Plan 1 — Masse', anchor: 'p1' }] },
+      { type: 'heading', level: 1, runs: [{ text: 'CHAPITRE A' }], pageBreakBefore: true, anchor: 'h1' },
+      ...filler,
+      { type: 'heading', level: 2, runs: [{ text: 'BÂTIMENT A' }], anchor: 'h2' },
+      { type: 'plan', photo: { photoId: 'plan1', number: 1, kind: 'plan', caption: 'Masse' }, legend: [], anchor: 'p1' },
+      { type: 'annex', pages: 'all', anchor: 'annex' },
+      p('après'),
+    ], { ...options, annexPageCount: 3 });
+    const pagesContent = content(pages);
+    const tocPage = pagesContent[1];
+    const tocTexts = textOps(tocPage).map((o) => o.text);
+    expect(tocTexts).toEqual(expect.arrayContaining(['SOMMAIRE', 'CHAPITRE A', 'BÂTIMENT A', 'ANNEXE', 'LISTE DES PLANS', 'Plan 1 — Masse']));
+    expect(tocTexts).not.toContain('garde');
+    expect(textOps(pagesContent[2])[0].text).toBe('CHAPITRE A'); // le corps reprend sur une nouvelle page
+
+    // page « physique » attendue de chaque ancre
+    const physical = (index: number) => pages.slice(0, index).reduce((n, pg) => n + (pg.kind === 'content' ? 1 : 3), 0) + 1;
+    const pageWith = (t: string) => physical(pages.findIndex((pg, i) => i > 1 && pg.kind === 'content' && textOps(pg).some((o) => o.text === t)));
+    const expected = {
+      'CHAPITRE A': 3, 'BÂTIMENT A': pageWith('BÂTIMENT A'), 'Plan 1 — Masse': pageWith('BÂTIMENT A'),
+      ANNEXE: physical(pages.findIndex((pg) => pg.kind === 'annex')),
+    };
+    expect(expected['BÂTIMENT A']).toBeGreaterThan(3);
+    const ops = textOps(tocPage);
+    for (const [label, page] of Object.entries(expected)) {
+      const entry = ops.find((o) => o.text === label)!;
+      const number = ops.find((o) => o.y === entry.y && /^\d+$/.test(o.text))!;
+      expect(number.text).toBe(String(page));
+      expect(number.x + measure(number.text, {}, number.size)).toBeCloseTo(20 + contentWidth);
+      expect(ops.some((o) => o.y === entry.y && /^\.{3,}$/.test(o.text))).toBe(true);
+    }
+    // sous-chapitre en retrait
+    expect(ops.find((o) => o.text === 'BÂTIMENT A')!.x).toBeGreaterThan(ops.find((o) => o.text === 'CHAPITRE A')!.x);
+    // l'annexe compte ses 3 pages : « après » vient ensuite
+    expect(physical(pages.findIndex((pg) => pg.kind === 'content' && textOps(pg).some((o) => o.text === 'après')))).toBe(expected.ANNEXE + 3);
   });
 
   it('insère les pages d’annexe à leur place', () => {

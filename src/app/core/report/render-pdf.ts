@@ -136,18 +136,19 @@ export async function renderPdf(model: ReportModel, config: ReportConfig, assets
   const fonts = await Fonts.embed(doc, assets.fonts);
   const [top, right, bottom, left] = config.page.marginsMm.map((m) => m * MM);
 
+  const annexDoc = assets.annex && model.blocks.some((b) => b.type === 'annex') ? await PDFDocument.load(assets.annex) : undefined;
   const pages = layoutReport(model.blocks, {
     pageWidth: A4.width, pageHeight: A4.height, margins: { top, right, bottom, left },
     headerHeight: 64, pageHeaderHeight: SMALL_HEADER, fontSize: config.font.size,
     measure: (t, s, size) => fonts.measure(t, s, size),
     imageSize: (id) => assets.imageSize(id),
     colors: config.colors, logos: { cover: assets.logo, pages: assets.logoSmall }, photoColumns: config.photos.columns,
+    annexPageCount: annexDoc?.getPageCount() ?? 0,
   });
 
   const embed = (l?: LogoAsset) => (l ? (l.type === 'png' ? doc.embedPng(l.bytes) : doc.embedJpg(l.bytes)) : undefined);
   const logo: PDFImage | undefined = await embed(assets.logo);
   const logoSmall: PDFImage | undefined = await embed(assets.logoSmall);
-  const annexDoc = assets.annex && pages.some((p) => p.kind === 'annex') ? await PDFDocument.load(assets.annex) : undefined;
 
   const totalImages = pages.reduce((n, p) => n + (p.kind === 'content' ? p.ops.filter((o) => o.op === 'image' && o.mode !== 'logo').length : 0), 0);
   let done = 0;

@@ -75,8 +75,15 @@ export async function setDefect(page: Page, urgency: string): Promise<void> {
 }
 
 /** Ajoute des photos depuis la photothèque à la question ouverte. */
+/** Ajoute des photos de la photothèque ; la fenêtre de légende de chacune est refermée sans rien saisir (lot 7b). */
 export async function addPhotos(page: Page, files: { name: string; mimeType: string; buffer: Buffer }[] | { name: string; mimeType: string; buffer: Buffer }): Promise<void> {
   await page.getByTestId('photo-library').setInputFiles(files);
+  for (let i = 0; i < (Array.isArray(files) ? files.length : 1); i++) {
+    const dialog = page.getByRole('dialog', { name: /^Légende de la photo/ });
+    await expect(dialog).toBeVisible({ timeout: 30_000 });
+    await dialog.getByRole('button', { name: /Garder le libellé|Passer/ }).click();
+  }
+  await expect(page.getByRole('dialog', { name: /^Légende de la photo/ })).toHaveCount(0);
 }
 
 /** Action du menu « … » de la barre de visite. */

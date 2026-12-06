@@ -1,7 +1,7 @@
 // Modèle de rapport intermédiaire, commun au PDF et au DOCX (docs/SPEC.md §6).
 import { LegendEntry, Photo } from '../model/data';
 
-export type BlockId = 'cover' | 'body' | 'conclusion' | 'defects' | 'works' | 'probes' | 'lexicon';
+export type BlockId = 'cover' | 'toc' | 'body' | 'conclusion' | 'defects' | 'works' | 'probes' | 'lexicon';
 
 export interface ReportConfig {
   page: { size: 'A4'; marginsMm: [number, number, number, number] };
@@ -15,7 +15,7 @@ export interface ReportConfig {
   emptyInstance: 'omit' | 'show';
   masterPlanItem?: string;
   lexicon: { mark: 'every' | 'first'; annex: 'all' | 'used' };
-  headings: { conclusion: string; defects: string; works: string; safety: string; maintenance: string; lexicon: string; probes?: string };
+  headings: { conclusion: string; defects: string; works: string; safety: string; maintenance: string; lexicon: string; probes?: string; toc?: string; plans?: string };
   footer: string;
 }
 
@@ -42,21 +42,29 @@ export interface ReportPhoto {
   photoId: string;
   number: number;
   kind: Photo['kind'];
+  /** Légende saisie, sinon libellé de la question (lot 7b, remarque 1). */
   caption: string;
-  /** Renvoi vers l'item concerné. */
-  ref?: string;
+}
+
+/** Ligne du sommaire : renvoie au bloc portant la même ancre. */
+export interface TocEntry {
+  level: 1 | 2;
+  text: string;
+  anchor: string;
 }
 
 export type Block =
-  | { type: 'heading'; level: 0 | 1 | 2 | 3; runs: Run[]; align?: 'left' | 'center' | 'right'; pageBreakBefore?: boolean }
+  | { type: 'heading'; level: 0 | 1 | 2 | 3; runs: Run[]; align?: 'left' | 'center' | 'right'; pageBreakBefore?: boolean; anchor?: string }
   | { type: 'paragraph'; runs: Run[]; style?: ParagraphStyle; align?: 'left' | 'center' | 'right'; bullet?: boolean; indent?: number }
   | { type: 'photos'; photos: ReportPhoto[] }
-  | { type: 'plan'; photo: ReportPhoto; legend: LegendEntry[] }
+  | { type: 'plan'; photo: ReportPhoto; legend: LegendEntry[]; anchor?: string }
   | { type: 'spacer'; lines: number }
   /** Encadré (« Légende » en tête du rapport) : un titre et des lignes. */
   | { type: 'box'; title: string; paragraphs: Run[][] }
   | { type: 'pageBreak' }
-  | { type: 'annex'; pages: 'all' | number[] };
+  | { type: 'annex'; pages: 'all' | number[]; anchor?: string }
+  /** Sommaire (lot 7b, remarque 13) : seul sur sa page, chapitres puis liste des plans. */
+  | { type: 'toc'; title: string; entries: TocEntry[]; plansTitle: string; plans: TocEntry[] };
 
 export interface ReportModel {
   blocks: Block[];

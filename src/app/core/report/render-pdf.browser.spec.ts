@@ -100,7 +100,7 @@ describe('renderPdf', () => {
     const logo = await texturedJpeg(300, 120, 0.8);
     const bytes = await renderPdf(model([
       para('Corps'),
-      { type: 'photos', photos: [{ photoId: 'a', number: 1, kind: 'photo', caption: 'Souche', ref: 'État' }] },
+      { type: 'photos', photos: [{ photoId: 'a', number: 1, kind: 'photo', caption: 'Souche' }] },
       { type: 'annex', pages: [2] },
     ]), config, await assets({ annex: await annex.save(), logo: { bytes: logo, type: 'jpg', width: 300, height: 120 } }));
     const texts = await textOf(bytes);

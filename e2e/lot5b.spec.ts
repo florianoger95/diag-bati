@@ -52,8 +52,8 @@ test('mode avion : numéros des photos dans l’ordre du rapport, repère « À 
   const xml = await docxXml(page);
   expect(xml).toContain('SONDAGES À RÉALISER');
   expect(xml).toContain(' — À sonder');
-  // le bâtiment B est imprimé en premier : sa photo porte le n° 1
-  const [iB, i1, p1] = [xml.indexOf('BÂTIMENT B'), xml.indexOf('BÂTIMENT 1'), xml.indexOf('>Photo 1<')];
+  // le bâtiment B est imprimé en premier : sa photo porte le n° 1 (titres cherchés après le sommaire)
+  const [iB, i1, p1] = [xml.lastIndexOf('BÂTIMENT B'), xml.lastIndexOf('BÂTIMENT 1'), xml.indexOf('>Photo 1 — ')];
   expect(iB).toBeGreaterThan(0);
   expect(iB).toBeLessThan(i1);
   expect(p1).toBeGreaterThan(iB);

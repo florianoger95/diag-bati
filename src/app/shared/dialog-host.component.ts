@@ -31,14 +31,15 @@ import { DialogService } from '../core/services/dialog.service';
               <div class="choices suggestions">
                 @for (s of request.suggestions; track s) {
                   <button class="choice chip" type="button" [attr.aria-pressed]="value() === s"
-                          (click)="value.set(s)">{{ s }}</button>
+                          (click)="value.set(s); untouched.set(false)">{{ s }}</button>
                 }
               </div>
             }
             <input #field class="input" type="text" [value]="value()" (input)="value.set(field.value)"
-                   autocomplete="off" enterkeyhint="done" />
+                   (beforeinput)="replaceOnType(request.replaceOnType, field, $event)"
+                   [attr.aria-label]="request.title" autocomplete="off" enterkeyhint="done" />
             <div class="row actions">
-              <button class="btn" type="button" (click)="dialogs.close(null)">Annuler</button>
+              <button class="btn" type="button" (click)="dialogs.close(null)">{{ request.cancelLabel }}</button>
               <button class="btn btn-primary" type="submit" [disabled]="!value().trim()">{{ request.confirmLabel }}</button>
             </div>
           </form>
@@ -69,16 +70,42 @@ import { DialogService } from '../core/services/dialog.service';
 export class DialogHostComponent {
   readonly dialogs = inject(DialogService);
   readonly value = signal('');
+  /** Le texte prérempli n'a pas encore été modifié. */
+  readonly untouched = signal(true);
   private readonly field = viewChild<ElementRef<HTMLInputElement>>('field');
 
   constructor() {
     effect(() => {
       const request = this.dialogs.current();
-      if (request?.kind === 'prompt') this.value.set(request.initial);
+      if (request?.kind !== 'prompt') return;
+      this.value.set(request.initial);
+      this.untouched.set(true);
     });
     effect(() => {
       const field = this.field();
       if (field) setTimeout(() => field.nativeElement.focus(), 50);
     });
+  }
+
+  /** Première frappe dans un champ prérempli « à remplacer » : le texte prérempli est effacé (lot 7b, remarque 27). */
+  replaceOnType(enabled: boolean, field: HTMLInputElement, event: Event): void {
+    if (!enabled || !this.untouched()) return;
+    this.untouched.set(false);
+    const input = event as InputEvent;
+    if (input.inputType === 'insertText' && input.data !== null) {
+      // caractère tapé : il remplace tout le texte prérempli
+      event.preventDefault();
+      field.value = input.data;
+      field.setSelectionRange(input.data.length, input.data.length);
+      this.value.set(input.data);
+    } else if (input.inputType?.startsWith('delete')) {
+      // retour arrière : le champ est simplement vidé
+      event.preventDefault();
+      field.value = '';
+      this.value.set('');
+    } else {
+      // saisie prédictive, dictée, collage… : le texte sélectionné est remplacé par le navigateur
+      field.select();
+    }
   }
 }

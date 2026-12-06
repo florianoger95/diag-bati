@@ -3,17 +3,22 @@
 // référencée par son nom (Maiandra GD), Word l'affiche si elle est installée.
 import {
   AlignmentType,
+  Bookmark,
   BorderStyle,
   Document,
   Footer,
   Header,
   ImageRun,
   IStylesOptions,
+  LeaderType,
   Packer,
   PageBreak,
   PageNumber,
+  PageReference,
   Paragraph,
   ParagraphChild,
+  Tab,
+  TabStopType,
   Table,
   TableCell,
   TableRow,
@@ -21,7 +26,7 @@ import {
   UnderlineType,
   WidthType,
 } from 'docx';
-import { Block, ParagraphStyle, ReportConfig, ReportModel, ReportPhoto, Run } from './report-model';
+import { Block, ParagraphStyle, ReportConfig, ReportModel, ReportPhoto, Run, TocEntry } from './report-model';
 
 export interface RasterImage {
   bytes: Uint8Array;
@@ -100,6 +105,11 @@ function photoCaption(p: ReportPhoto): string {
   return `${kind} ${p.number}${p.caption ? ` — ${p.caption}` : ''}`;
 }
 
+/** Contenu d'un paragraphe, marqué d'un signet si le sommaire y renvoie. */
+function anchored(anchor: string | undefined, children: ParagraphChild[]): ParagraphChild[] {
+  return anchor ? [new Bookmark({ id: anchor, children })] : children;
+}
+
 function image(raster: RasterImage, maxWidth: number, maxHeight: number): ImageRun {
   let width = maxWidth;
   let height = (width * raster.height) / raster.width;
@@ -122,11 +132,32 @@ export async function renderDocx(model: ReportModel, config: ReportConfig, asset
     return raster;
   };
 
-  for (const block of model.blocks) {
+  // sommaire : tabulation droite à points de conduite, au bord de la zone de texte
+  const tocTab = Math.round((210 - config.page.marginsMm[1] - config.page.marginsMm[3]) * TWIP_PER_MM);
+  const tocLine = (e: TocEntry) => new Paragraph({
+    style: 'Corps', spacing: { after: 60 },
+    tabStops: [{ type: TabStopType.RIGHT, position: tocTab, leader: LeaderType.DOT }],
+    ...(e.level === 2 ? { indent: { left: 320 } } : {}),
+    children: [new TextRun({ text: e.text, bold: e.level === 1 }), new TextRun({ children: [new Tab()] }), new PageReference(e.anchor)],
+  });
+
+  for (const [index, block] of model.blocks.entries()) {
     switch (block.type) {
+      case 'toc': {
+        children.push(new Paragraph({ style: STYLE_IDS.h1, pageBreakBefore: true, children: [new TextRun(block.title)] }));
+        children.push(...block.entries.map(tocLine));
+        if (block.plans.length) {
+          children.push(new Paragraph({ style: STYLE_IDS.h1, children: [new TextRun(block.plansTitle)] }));
+          children.push(...block.plans.map(tocLine));
+        }
+        // le corps reprend sur une nouvelle page (sauf si son titre la provoque déjà)
+        const next = model.blocks[index + 1];
+        if (!(next?.type === 'heading' && next.pageBreakBefore)) children.push(new Paragraph({ children: [new PageBreak()] }));
+        break;
+      }
       case 'heading':
         children.push(new Paragraph({
-          style: STYLE_IDS[`h${block.level}`], children: runs(block.runs, config),
+          style: STYLE_IDS[`h${block.level}`], children: anchored(block.anchor, runs(block.runs, config)),
           alignment: align(block.align), pageBreakBefore: block.pageBreakBefore,
         }));
         break;
@@ -173,7 +204,6 @@ export async function renderDocx(model: ReportModel, config: ReportConfig, asset
             if (p) {
               content.push(new Paragraph({ alignment: AlignmentType.CENTER, children: [image(await load(p.photoId), cellWidth, pageHeightPx * 0.42)] }));
               content.push(new Paragraph({ style: 'Lgende', children: [new TextRun(photoCaption(p))] }));
-              if (p.ref) content.push(new Paragraph({ style: 'Lgende', children: [new TextRun(`(${p.ref})`)] }));
             } else {
               content.push(new Paragraph({}));
             }
@@ -190,7 +220,9 @@ export async function renderDocx(model: ReportModel, config: ReportConfig, asset
           alignment: AlignmentType.CENTER, keepNext: true,
           children: [image(await load(block.photo.photoId), width, pageHeightPx * 0.8)],
         }));
-        children.push(new Paragraph({ style: 'Lgende', keepNext: block.legend.length > 0, children: [new TextRun(photoCaption(block.photo))] }));
+        children.push(new Paragraph({
+          style: 'Lgende', keepNext: block.legend.length > 0, children: anchored(block.anchor, [new TextRun(photoCaption(block.photo))]),
+        }));
         for (const entry of block.legend) {
           children.push(new Paragraph({
             style: 'Corps', children: [new TextRun({ text: '■ ', color: hex(entry.color) }), new TextRun(entry.label)] as ParagraphChild[],
@@ -200,9 +232,10 @@ export async function renderDocx(model: ReportModel, config: ReportConfig, asset
       }
       case 'annex': {
         const pages = (await assets.annexPages?.(block.pages)) ?? [];
-        for (const page of pages) {
-          children.push(new Paragraph({ alignment: AlignmentType.CENTER, pageBreakBefore: true, children: [image(page, width, pageHeightPx)] }));
-        }
+        pages.forEach((page, i) => {
+          const picture = [image(page, width, pageHeightPx)];
+          children.push(new Paragraph({ alignment: AlignmentType.CENTER, pageBreakBefore: true, children: i === 0 ? anchored(block.anchor, picture) : picture }));
+        });
         break;
       }
     }
@@ -230,6 +263,8 @@ export async function renderDocx(model: ReportModel, config: ReportConfig, asset
 
   const doc = new Document({
     creator: 'Diag bâti',
+    // numéros de page du sommaire (champs PAGEREF) : Word propose de les calculer à l'ouverture
+    features: { updateFields: model.blocks.some((b) => b.type === 'toc') },
     title: model.fileBaseName,
     styles: styles(config),
     sections: [{

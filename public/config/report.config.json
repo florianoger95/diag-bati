@@ -10,7 +10,7 @@
     "accent": "#1F4E79",
     "caption": "#44546A"
   },
-  "blocks": ["cover", "body", "conclusion", "defects", "probes", "works", "lexicon"],
+  "blocks": ["cover", "toc", "body", "conclusion", "defects", "probes", "works", "lexicon"],
   "sectionPageBreak": true,
   "revisionHighlight": "all",
   "photos": { "columns": 2, "maxLongSide": 1200, "jpegQuality": 0.72, "planMaxLongSide": 2000 },
@@ -24,7 +24,9 @@
     "safety": "Mesures de sécurité à court terme",
     "maintenance": "Mesures d'entretien",
     "probes": "RÉCAPITULATIF DES SONDAGES À RÉALISER",
-    "lexicon": "ANNEXE – LEXIQUE"
+    "lexicon": "ANNEXE – LEXIQUE",
+    "toc": "SOMMAIRE",
+    "plans": "LISTE DES PLANS"
   },
   "footer": "{page} / {pages}"
 }

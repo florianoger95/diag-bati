@@ -49,14 +49,15 @@ export function reportPhotoOrder(
         for (const section of template.sections) {
           const instances = visit.instances.filter((i) => i.sectionId === section.id).sort((a, b) => a.order - b.order);
           for (const instance of instances) {
-            // comme dans le rapport : grille des photos de la fiche, puis plans et croquis (les rubriques de synthèse n'en ont pas)
+            // comme dans le rapport (lot 7b) : plans et croquis en tête, vues d'ensemble, puis photos question par question
+            // (les rubriques de synthèse n'en ont pas ; les images libres ne s'impriment plus)
             const items = section.items.filter((i) => !i.fromFooter);
-            place(items.flatMap((i) => of(instance.id, i.id).filter((p) => p.kind === 'photo')));
+            const photosOf = (list: typeof items) => list.flatMap((i) => of(instance.id, i.id).filter((p) => p.kind === 'photo'));
             place(items.flatMap((i) => of(instance.id, i.id).filter((p) => p.kind !== 'photo')));
+            place(photosOf(items.filter((i) => i.type === 'photo')));
+            place(photosOf(items.filter((i) => i.type !== 'photo')));
           }
         }
-        place(of(null, null).filter((p) => p.kind === 'photo'));
-        place(of(null, null).filter((p) => p.kind !== 'photo'));
         break;
       case 'conclusion':
         place(of(null, CONCLUSION_ITEM));

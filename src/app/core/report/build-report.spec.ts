@@ -146,12 +146,72 @@ describe('buildReport', () => {
     expect(texts(onlyComment.blocks)).toContain('BÂTIMENT A');
   });
 
-  it('place la grille de photos après les items, avec légende et renvoi', () => {
-    const grid = model.blocks.find((b) => b.type === 'photos') as Extract<Block, { type: 'photos' }>;
-    expect(grid.photos.map((p) => [p.number, p.caption, p.ref])).toEqual([
-      [1, 'Souche', 'État des tuiles'],
-      [2, '', 'État des tuiles'],
-    ]);
+  it('imprime les photos d’une question sous son paragraphe : légende saisie, sinon libellé de la question (remarque 1)', () => {
+    const i = model.blocks.findIndex((b) => plain(b).startsWith('- État des tuiles'));
+    const grid = model.blocks[i + 1] as Extract<Block, { type: 'photos' }>;
+    expect(grid.type).toBe('photos');
+    expect(grid.photos.map((p) => [p.number, p.caption])).toEqual([[1, 'Souche'], [2, 'État des tuiles']]);
+    expect(grid.photos.some((p) => 'ref' in p)).toBe(false);
+    // la synthèse de la fiche vient après toutes les photos (remarque 15)
+    expect(model.blocks.findIndex((b) => plain(b).includes('encombré'))).toBeGreaterThan(i + 1);
+  });
+
+  it('une question sans réponse mais avec des photos : sa ligne de renvoi, puis ses photos, sous son sous-titre', () => {
+    const m = buildReport(input({
+      answers: [answer('bat-a', 'commentaires', { value: 'RAS' })],
+      photos: [photo({ id: 'x', instanceId: 'bat-a', itemId: 'couv-patho' })],
+    }));
+    const start = m.blocks.findIndex((b) => plain(b) === 'BÂTIMENT A');
+    expect(plain(m.blocks[start + 1])).toBe('Tuiles');
+    expect(plain(m.blocks[start + 2])).toBe('- Pathologies — photo 1');
+    expect(m.blocks[start + 3]).toMatchObject({ type: 'photos', photos: [{ photoId: 'x', caption: 'Pathologies' }] });
+  });
+
+  it('ouvre chaque fiche par ses plans et croquis, puis ses vues d’ensemble (remarque 16)', () => {
+    const m = buildReport(input({ photos: [
+      ...photos,
+      photo({ id: 'vue', number: 4, instanceId: 'generalites', itemId: 'gen-plan' }),
+      photo({ id: 'planA', number: 5, instanceId: 'bat-a', itemId: 'couv-patho', kind: 'plan' }),
+      photo({ id: 'cro', number: 6, instanceId: 'bat-a', itemId: 'couv-etat', kind: 'sketch' }),
+    ] }));
+    const after = (title: string) => {
+      const start = m.blocks.findIndex((b) => plain(b) === title);
+      return m.blocks.slice(start + 1, start + 4).map((b) => (b.type === 'plan' ? `plan:${b.photo.photoId}`
+        : b.type === 'photos' ? `photos:${b.photos.map((p) => p.photoId).join()}` : plain(b).slice(0, 7)));
+    };
+    expect(after('GÉNÉRALITÉS')).toEqual(['plan:plan1', 'photos:vue', '- Temps']);
+    expect(after('BÂTIMENT A')).toEqual(['plan:cro', 'plan:planA', 'Tuiles']);
+    expect(m.photoNumbers).toMatchObject({ vue: 1, ph1: 2, ph2: 3 });
+  });
+
+  describe('sommaire (remarque 13)', () => {
+    const toc = model.blocks.find((b) => b.type === 'toc') as Extract<Block, { type: 'toc' }>;
+
+    it('suit la page de garde et son encadré « Légende »', () => {
+      const i = model.blocks.indexOf(toc);
+      expect(model.blocks[i - 1].type).toBe('box');
+      expect(toc.title).toBe('SOMMAIRE');
+    });
+
+    it('liste chapitres et sous-chapitres, puis l’annexe, et à part les plans', () => {
+      expect(toc.entries.map((e) => [e.level, e.text])).toEqual([
+        [1, 'GÉNÉRALITÉS'], [1, 'DIAGNOSTIC COUVERTURE'], [2, 'BÂTIMENT A'], [1, 'DIAGNOSTIC FAÇADES'], [2, 'FAÇADE NORD'],
+        [1, 'CONCLUSION'], [1, 'SYNTHÈSE DES DÉSORDRES'], [1, 'RÉCAPITULATIF DES TRAVAUX ET ÉCHÉANCES'], [1, 'ANNEXE – LEXIQUE'],
+      ]);
+      expect(toc.plansTitle).toBe('LISTE DES PLANS');
+      expect(toc.plans.map((e) => e.text)).toEqual(['Plan 1 — Plan de masse']);
+    });
+
+    it('chaque entrée renvoie à un bloc ancré, une seule fois', () => {
+      const anchors = model.blocks.flatMap((b) => ('anchor' in b && b.anchor ? [b.anchor] : []));
+      expect(new Set(anchors).size).toBe(anchors.length);
+      for (const e of [...toc.entries, ...toc.plans]) expect(anchors).toContain(e.anchor);
+    });
+
+    it('absent si la configuration ne le demande pas', () => {
+      const without = buildReport(input({ config: { ...config, blocks: config.blocks.filter((b) => b !== 'toc') } }));
+      expect(without.blocks.some((b) => b.type === 'toc')).toBe(false);
+    });
   });
 
   it('imprime les plans en pleine largeur avec la légende des seules couleurs « de sens » (ni pastille, ni texte)', () => {
@@ -217,9 +277,9 @@ describe('buildReport', () => {
 
   it('lexique : astérisques, note de couverture et annexe ; rien sans annexe importée', () => {
     expect(model.lexiconTerms).toEqual(['chevron', 'chenau']);
-    expect(model.blocks.at(-1)).toEqual({ type: 'annex', pages: 'all' });
+    expect(model.blocks.at(-1)).toMatchObject({ type: 'annex', pages: 'all' });
     const used = buildReport(input({ config: { ...config, lexicon: { mark: 'every', annex: 'used' } } }));
-    expect(used.blocks.at(-1)).toEqual({ type: 'annex', pages: [2] });
+    expect(used.blocks.at(-1)).toMatchObject({ type: 'annex', pages: [2] });
     const noAnnex = buildReport(input({ hasAnnex: false }));
     expect(texts(noAnnex.blocks).join(' ')).not.toContain('*');
     expect(noAnnex.blocks.some((b) => b.type === 'annex')).toBe(false);

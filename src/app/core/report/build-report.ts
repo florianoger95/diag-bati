@@ -6,7 +6,7 @@ import { answerKey, collectActions, collectDefects, collectProbes, hasValue, isR
 import { applyLexicon, CompiledLexicon, LexiconState, stripExclusions } from './lexicon';
 import { findMasterPlan, photoNumbers } from './photo-numbers';
 import { diffWords } from './text-diff';
-import { Block, FirmInfo, ReportConfig, ReportModel, ReportPhoto, Run, text } from './report-model';
+import { Block, FirmInfo, ReportConfig, ReportModel, ReportPhoto, Run, text, TocEntry } from './report-model';
 
 export interface ReportInput {
   project: Project;
@@ -84,7 +84,7 @@ export function formatAnswer(item: ResolvedItem, answer: Pick<Answer, 'value' | 
 
 /** Constructeur : garde l'état du lexique (mode « première occurrence »). */
 class Builder {
-  readonly blocks: Block[] = [];
+  blocks: Block[] = [];
   readonly photoIds = new Set<string>();
   readonly terms: string[] = [];
   private readonly lexState: LexiconState;
@@ -148,15 +148,16 @@ class Builder {
     return `photo${photos.length > 1 ? 's' : ''} ${photos.map((p) => this.number(p)).join(', ')}`;
   }
 
-  reportPhoto(p: Photo, ref?: string): ReportPhoto {
+  /** Image du rapport : sa légende saisie, sinon le libellé de sa question (lot 7b, remarque 1). */
+  reportPhoto(p: Photo, fallback = ''): ReportPhoto {
     this.photoIds.add(p.id);
-    return { photoId: p.id, number: this.number(p), kind: p.kind, caption: this.lex(p.caption.trim()), ...(ref ? { ref } : {}) };
+    return { photoId: p.id, number: this.number(p), kind: p.kind, caption: this.lex(p.caption.trim()) || fallback };
   }
 
-  planBlock(p: Photo): Block {
+  planBlock(p: Photo, fallback = ''): Block {
     const colors = new Set(legendColors(p.annotations));
     const legend = this.input.project.legend.filter((l) => colors.has(l.color.toLowerCase()));
-    return { type: 'plan', photo: this.reportPhoto(p), legend };
+    return { type: 'plan', photo: this.reportPhoto(p, fallback), legend };
   }
 
   heading(level: 0 | 1 | 2 | 3, t: string, extra: Partial<Extract<Block, { type: 'heading' }>> = {}): void {
@@ -301,11 +302,15 @@ function footerBlocks(b: Builder, instanceId: string, item: ResolvedItem): Block
 }
 
 /** Blocs d'une instance (vide → []). */
+/**
+ * Une fiche (lot 7b, remarques 1, 15 et 16) : plans et croquis en tête, puis vues d'ensemble (questions de type photo),
+ * puis chaque question suivie de ses photos, et la synthèse de la fiche en dernier.
+ */
 function instanceBlocks(b: Builder, section: ResolvedSection, instanceId: string, skip: Set<string>): Block[] {
+  const plans: Block[] = [];
+  const overview: ReportPhoto[] = [];
   const blocks: Block[] = [];
   let pendingHeading: Block | null = null;
-  const gridPhotos: ReportPhoto[] = [];
-  const plans: Block[] = [];
   const footer: Block[] = [];
   for (const item of section.items) {
     if (item.type === 'heading') {
@@ -316,29 +321,26 @@ function instanceBlocks(b: Builder, section: ResolvedSection, instanceId: string
       footer.push(...footerBlocks(b, instanceId, item));
       continue;
     }
-    for (const p of b.photosOf(instanceId, item.id)) {
-      if (skip.has(p.id)) continue;
-      if (p.kind === 'photo') gridPhotos.push(b.reportPhoto(p, item.label));
-      else plans.push(b.planBlock(p));
-    }
-    const runs = itemParagraph(b, instanceId, item);
-    if (!runs || (item.type === 'photo' && !runs[1].text)) {
-      // un item photo n'a pas de ligne de texte : ses images suffisent
-      if (item.type === 'photo' && b.photosOf(instanceId, item.id).length && pendingHeading) {
-        blocks.push(pendingHeading);
-        pendingHeading = null;
-      }
+    const images = b.photosOf(instanceId, item.id).filter((p) => !skip.has(p.id));
+    for (const p of images) if (p.kind !== 'photo') plans.push(b.planBlock(p, item.label));
+    const photos = images.filter((p) => p.kind === 'photo').map((p) => b.reportPhoto(p, item.label));
+    if (item.type === 'photo') {
+      overview.push(...photos);
+      const runs = itemParagraph(b, instanceId, item);
+      if (!runs || !runs[1].text) continue; // un item photo sans observation : ses images suffisent
+      if (pendingHeading) blocks.push(pendingHeading);
+      pendingHeading = null;
+      blocks.push({ type: 'paragraph', runs }, ...extraParagraphs(b, instanceId, item));
       continue;
     }
-    if (pendingHeading) {
-      blocks.push(pendingHeading);
-      pendingHeading = null;
-    }
-    blocks.push({ type: 'paragraph', runs }, ...extraParagraphs(b, instanceId, item));
+    const runs = itemParagraph(b, instanceId, item);
+    if (!runs && !photos.length) continue;
+    if (pendingHeading) blocks.push(pendingHeading);
+    pendingHeading = null;
+    if (runs) blocks.push({ type: 'paragraph', runs }, ...extraParagraphs(b, instanceId, item));
+    if (photos.length) blocks.push({ type: 'photos', photos });
   }
-  if (gridPhotos.length) blocks.push({ type: 'photos', photos: gridPhotos });
-  blocks.push(...plans, ...footer);
-  return blocks;
+  return [...plans, ...(overview.length ? [{ type: 'photos', photos: overview } as Block] : []), ...blocks, ...footer];
 }
 
 function body(b: Builder, skip: Set<string>): void {
@@ -450,6 +452,36 @@ function lexiconAnnex(b: Builder): void {
   b.blocks.push({ type: 'annex', pages });
 }
 
+/**
+ * Sommaire (lot 7b, remarque 13) : ancre chaque chapitre (niveau 1), sous-chapitre (niveau 2), plan et l'annexe,
+ * puis renvoie le bloc qui les liste.
+ */
+function tableOfContents(b: Builder): Block {
+  const { headings } = b.input.config;
+  const entries: TocEntry[] = [];
+  const plans: TocEntry[] = [];
+  let n = 0;
+  b.blocks = b.blocks.map((block) => {
+    if (block.type === 'heading' && (block.level === 1 || block.level === 2)) {
+      const anchor = `toc_${++n}`;
+      entries.push({ level: block.level, text: block.runs.map((r) => r.text).join(''), anchor });
+      return { ...block, anchor };
+    }
+    if (block.type === 'plan' && block.photo.kind === 'plan') {
+      const anchor = `toc_${++n}`;
+      plans.push({ level: 1, text: `Plan ${block.photo.number}${block.photo.caption ? ` — ${block.photo.caption}` : ''}`, anchor });
+      return { ...block, anchor };
+    }
+    if (block.type === 'annex') {
+      const anchor = `toc_${++n}`;
+      entries.push({ level: 1, text: headings.lexicon, anchor });
+      return { ...block, anchor };
+    }
+    return block;
+  });
+  return { type: 'toc', title: headings.toc ?? 'SOMMAIRE', entries, plansTitle: headings.plans ?? 'LISTE DES PLANS', plans };
+}
+
 /** Encadré « Légende » de la page de garde : astérisque du lexique (si des mots sont marqués) et urgences (lot 7a, remarque 14). */
 function legendBox(b: Builder): Block {
   const paragraphs: Run[][] = [];
@@ -464,10 +496,14 @@ export function buildReport(input: ReportInput): ReportModel {
   const masterPlan = findMasterPlan(input.photos, config);
   const skip = new Set(masterPlan ? [masterPlan.id] : []);
   let legendPosition = -1;
+  let tocPosition = -1;
   for (const block of config.blocks) {
     switch (block) {
       case 'cover':
         legendPosition = cover(b, masterPlan);
+        break;
+      case 'toc':
+        tocPosition = b.blocks.length;
         break;
       case 'body':
         body(b, skip);
@@ -488,6 +524,11 @@ export function buildReport(input: ReportInput): ReportModel {
         lexiconAnnex(b);
         break;
     }
+  }
+  // sommaire d'abord (il suit l'encadré, inséré ensuite plus haut)
+  if (tocPosition >= 0) {
+    const toc = tableOfContents(b);
+    b.blocks.splice(tocPosition, 0, toc);
   }
   if (legendPosition >= 0) b.blocks.splice(legendPosition, 0, { type: 'spacer', lines: 2 }, legendBox(b));
   const name = String(project.fields['projet'] ?? '').trim();

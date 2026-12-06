@@ -15,6 +15,9 @@ export interface PromptRequest {
   initial: string;
   suggestions: string[];
   confirmLabel: string;
+  cancelLabel: string;
+  /** Texte prérempli effacé à la première frappe (légende des photos, lot 7b). */
+  replaceOnType: boolean;
   resolve: (value: string | null) => void;
 }
 
@@ -45,13 +48,18 @@ export class DialogService {
     });
   }
 
-  prompt(title: string, options: { initial?: string; suggestions?: string[]; confirmLabel?: string } = {}): Promise<string | null> {
+  prompt(
+    title: string,
+    options: { initial?: string; suggestions?: string[]; confirmLabel?: string; cancelLabel?: string; replaceOnType?: boolean } = {},
+  ): Promise<string | null> {
     return new Promise((resolve) => {
       this.current.set({
         kind: 'prompt', title, resolve,
         initial: options.initial ?? '',
         suggestions: options.suggestions ?? [],
         confirmLabel: options.confirmLabel ?? 'Valider',
+        cancelLabel: options.cancelLabel ?? 'Annuler',
+        replaceOnType: options.replaceOnType ?? false,
       });
     });
   }

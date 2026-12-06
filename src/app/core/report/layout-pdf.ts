@@ -2,7 +2,7 @@
 // Repère : origine en haut à gauche, unités en points. La mesure du texte est injectée
 // (polices réelles dans l'app, mesure factice dans les tests).
 import { LegendEntry } from '../model/data';
-import { Block, ParagraphStyle, ReportPhoto, Run } from './report-model';
+import { Block, ParagraphStyle, ReportPhoto, Run, TocEntry } from './report-model';
 
 export interface TextStyle {
   bold?: boolean;
@@ -24,6 +24,8 @@ export interface LayoutOptions {
   /** Logos importés : `cover` en page 1, `pages` (plus petit) ensuite. Un logo absent n'est pas remplacé par l'autre. */
   logos: { cover?: { width: number; height: number }; pages?: { width: number; height: number } };
   photoColumns: number;
+  /** Nombre de pages de l'annexe importée (bloc `annex` « all »), pour les numéros du sommaire. */
+  annexPageCount?: number;
 }
 
 export type Op =
@@ -120,6 +122,16 @@ class Layout {
 
   annex(pages: 'all' | number[]): void {
     this.pages.push({ kind: 'annex', pages });
+  }
+
+  /** Numéro « physique » de la page courante, pages de l'annexe comprises. */
+  pageNumber(): number {
+    return this.pages.reduce((n, p) => n + (p.kind === 'content' ? 1 : p.pages === 'all' ? this.o.annexPageCount ?? 0 : p.pages.length), 0);
+  }
+
+  /** Opérations de la page courante (le sommaire y ajoute ses numéros une fois la mise en page finie). */
+  currentOps(): Op[] {
+    return this.ops;
   }
 
   // ---- texte ----------------------------------------------------------------------
@@ -254,7 +266,6 @@ function layoutPhotos(l: Layout, photos: ReportPhoto[], o: LayoutOptions): void 
         w = (h * size.width) / size.height;
       }
       const captionSegs: Segment[] = [{ text: photoCaption(p), italic: true, color: o.colors.caption }];
-      if (p.ref) captionSegs.push({ text: `\n(${p.ref})`, italic: true, color: o.colors.caption });
       const lines = l.wrap(captionSegs, capSize, cellW);
       return { p, w, h, lines, height: h + 4 + lines.length * capLH };
     });
@@ -316,8 +327,71 @@ function layoutBox(l: Layout, title: string, paragraphs: Run[][], o: LayoutOptio
   l.setCursor(top + height + GAP);
 }
 
+/** Ligne du sommaire en attente de son numéro de page. */
+interface TocLine {
+  ops: Op[];
+  baseline: number;
+  /** Fin du texte de la dernière ligne. */
+  end: number;
+  size: number;
+  anchor: string;
+}
+
+/** Sommaire (lot 7b) : seul sur sa page ; les numéros sont posés à la fin, quand chaque ancre a sa page. */
+function layoutToc(l: Layout, block: Extract<Block, { type: 'toc' }>, o: LayoutOptions): TocLine[] {
+  const lines: TocLine[] = [];
+  l.ensure(0);
+  if (!l.atTop) l.newPage();
+  const numberRoom = o.measure('0000', {}, o.fontSize) + 8;
+  const title = (t: string) => {
+    const { size, base } = headingStyle(1, o);
+    if (!l.atTop) l.setCursor(l.cursor() + o.fontSize * 0.9);
+    l.writeLines(l.wrap([{ ...base, text: t, color: base.color ?? o.colors.heading }], size, l.width), size, l.left, l.width);
+    l.setCursor(l.cursor() + o.fontSize * 0.6);
+  };
+  const entry = (e: TocEntry) => {
+    const size = o.fontSize;
+    const indent = e.level === 2 ? 16 : 0;
+    const style = { bold: e.level === 1 };
+    const wrapped = l.wrap([{ text: e.text, ...style, color: o.colors.text }], size, l.width - indent - numberRoom);
+    l.writeLines(wrapped, size, l.left + indent, l.width - indent - numberRoom);
+    const last = wrapped.at(-1) ?? [];
+    const end = l.left + indent + last.reduce((w, s) => w + o.measure(s.text, s, size), 0);
+    lines.push({ ops: l.currentOps(), baseline: l.cursor() - size * LINE + size, end, size, anchor: e.anchor });
+    l.setCursor(l.cursor() + size * 0.25);
+  };
+  title(block.title);
+  block.entries.forEach(entry);
+  if (block.plans.length) {
+    title(block.plansTitle);
+    block.plans.forEach(entry);
+  }
+  // le corps reprend sur une nouvelle page
+  l.newPage();
+  return lines;
+}
+
+/** Numéros de page du sommaire, alignés à droite, précédés de points de conduite. */
+function fillToc(lines: TocLine[], pages: Map<string, number>, l: Layout, o: LayoutOptions): void {
+  const right = l.left + l.width;
+  for (const line of lines) {
+    const page = pages.get(line.anchor);
+    if (page === undefined) continue;
+    const label = String(page);
+    const x = right - o.measure(label, {}, line.size);
+    const dot = o.measure('.', {}, line.size);
+    const count = Math.floor((x - 4 - (line.end + 4)) / dot);
+    if (count >= 3) {
+      line.ops.push({ op: 'text', x: line.end + 4, y: line.baseline, text: '.'.repeat(count), size: line.size, color: o.colors.caption });
+    }
+    line.ops.push({ op: 'text', x, y: line.baseline, text: label, size: line.size, color: o.colors.text });
+  }
+}
+
 export function layoutReport(blocks: Block[], o: LayoutOptions): PageLayout[] {
   const l = new Layout(o);
+  const tocLines: TocLine[] = [];
+  const anchors = new Map<string, number>();
   blocks.forEach((block, index) => {
     switch (block.type) {
       case 'pageBreak':
@@ -339,6 +413,7 @@ export function layoutReport(blocks: Block[], o: LayoutOptions): PageLayout[] {
         const keep = next?.type === 'photos' || next?.type === 'plan' ? l.contentHeight * 0.3 : 2 * o.fontSize * LINE;
         if (lines.length * size * LINE + keep > l.remaining && !l.atTop) l.newPage();
         l.writeLines(lines, size, l.left, l.width, block.align ?? (block.level === 0 ? 'center' : 'left'));
+        if (block.anchor) anchors.set(block.anchor, l.pageNumber());
         l.setCursor(l.cursor() + o.fontSize * 0.35);
         break;
       }
@@ -358,12 +433,18 @@ export function layoutReport(blocks: Block[], o: LayoutOptions): PageLayout[] {
         break;
       case 'plan':
         layoutPlan(l, block.photo, block.legend, o);
+        if (block.anchor) anchors.set(block.anchor, l.pageNumber());
         break;
       case 'annex':
+        if (block.anchor) anchors.set(block.anchor, l.pageNumber() + 1);
         l.annex(block.pages);
+        break;
+      case 'toc':
+        tocLines.push(...layoutToc(l, block, o));
         break;
     }
   });
   if (!l.pages.length) l.newPage();
+  fillToc(tocLines, anchors, l, o);
   return l.pages;
 }

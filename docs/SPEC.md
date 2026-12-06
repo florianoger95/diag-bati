@@ -531,6 +531,7 @@ Ordre de grandeur : 120 photos ≈ 60 Mo par dossier.
 | 6c | Refonte UX 3DE — annotateur, « Situer » en deux étapes, synthèse en liste + détail, plans, photos, conclusion | Photo annotée avec la nouvelle barre d'outils ; photo située sur le plan ; « Voir » de la synthèse ouvre la question |
 
 | 7a | Retours utilisateurs de décembre 2026, ajustements rapides du rapport : légende des seules couleurs « de sens », récapitulatif des sondages déplacé, observations sans retrait, espace avant les sous-chapitres, reportage photographique retiré, synthèse des désordres sans n° de photos, encadré « Légende » en tête, deux logos, libellé façade | Rapport PDF et Word d'un dossier réel : deux logos, encadré « Légende » sur la page de garde, sondages entre désordres et travaux ; plan avec pastilles rouges sans ligne de légende rouge |
+| 7b | Photos sous leur paragraphe, plans et vues d'ensemble en tête de fiche, synthèse de fiche en dernier, fenêtre de légende à chaque prise de vue, sommaire avec liste des plans | Rapport PDF et Word : sommaire paginé, photos sous leur paragraphe ; photo prise avec sa légende saisie |
 
 ### 9.1 Lot 5b — détail
 
@@ -812,3 +813,41 @@ Tests écrits avant le code :
   - Word : ordre et titres, encadré, aucun reportage ;
   - annotateur : une pastille d'une couleur nouvelle ne demande pas de nom.
 
+#### Lot 7b — photos à leur place, légende à la prise de vue, sommaire
+
+Remarques 1, 15, 16, 27 et 13. Les remarques 1, 15, 16 et 13 s'appliquent à tous les dossiers dès qu'un rapport est régénéré. La remarque 27 concerne les photos prises à partir de cette version.
+
+- **Photos sous leur paragraphe (1) :**
+  - dans une fiche, les photos d'une question s'impriment juste après son paragraphe et ses observations 2…n ;
+  - une question sans texte mais avec des photos les imprime à sa place, sous le titre qui la précède ;
+  - la légende d'une image est sa légende saisie, sinon le libellé de la question (« Photo 3 — État des tuiles ») ;
+  - la ligne « (libellé de la question) » sous chaque photo disparaît (champ `ref` retiré).
+- **Plans et vues d'ensemble en tête (16) :**
+  - en tête de chaque fiche, avant tout sous-titre : d'abord les plans et croquis de la fiche, quelle que soit la question ;
+  - puis les photos des questions de type « photo » (vues d'ensemble), en grille ;
+  - les numéros suivent ce nouvel ordre (`reportPhotoOrder` : plans, vues d'ensemble, puis photos question par question) ;
+  - les images rattachées à aucune question ne prennent plus de numéro avant la conclusion (elles ne s'impriment plus depuis le lot 7a).
+- **Synthèse de la fiche en dernier (15) :** les rubriques de synthèse (commentaires, préconisations) restent après toutes les photos de la fiche.
+- **Légende à chaque prise de vue (27) :**
+  - après chaque photo prise ou choisie dans la photothèque, une fenêtre « Légende de la photo n » s'ouvre, une par photo ;
+  - le champ est prérempli avec le libellé de la question (vide pour une photo de la page Photos, « Conclusion » pour la conclusion) ;
+  - la première frappe efface le texte prérempli (option `replaceOnType` de `DialogService.prompt`) ;
+  - « Valider » enregistre la légende si elle diffère du texte prérempli ; « Garder le libellé » ferme sans rien enregistrer : le rapport imprime alors le libellé de la question ;
+  - les plans, PDF et croquis ne sont pas concernés.
+- **Sommaire (13) :**
+  - nouveau bloc `toc` après la page de garde, sur sa propre page, titré « SOMMAIRE » ;
+  - une ligne par chapitre (niveau 1) et par sous-chapitre (niveau 2, en retrait), avec son numéro de page ;
+  - puis « LISTE DES PLANS » : une ligne par plan (« Plan n — légende »), plan de masse de la page de garde compris ;
+  - puis l'annexe lexique, si elle est imprimée ;
+  - PDF : points de conduite et numéro aligné à droite, numéros calculés à la mise en page, pages de l'annexe comprises (`annexPageCount`) ;
+  - Word : signets sur les titres et les plans, renvois de page (`PAGEREF`) avec tabulation à points ; Word propose de mettre les champs à jour à l'ouverture (`updateFields`).
+
+Tests écrits avant le code :
+- unitaires :
+  - `photo-numbers.spec` : plans puis vues d'ensemble puis photos question par question, images libres en fin ;
+  - `build-report.spec` : photos après leur paragraphe, légende par défaut, plans en tête, synthèse en dernier, entrées du sommaire ;
+  - `layout-pdf.spec` : sommaire avec numéros de page justes, annexe comprise ;
+  - `render-docx.spec` : signets et renvois de page, plus de ligne « (libellé) » ;
+- E2E `lot7b.spec` :
+  - photo prise : fenêtre de légende préremplie, effacée à la frappe, légende enregistrée ;
+  - Word : sommaire et liste des plans, photo sous son paragraphe, plan en tête de fiche.

@@ -479,7 +479,7 @@ export class VisitStore implements OnDestroy {
     switch (request.source) {
       case 'camera':
       case 'library':
-        await this.addImages(request.files ?? [], target, 'photo');
+        await this.askCaptions((await this.addImages(request.files ?? [], target, 'photo')).filter((p): p is Photo => !!p), target);
         return undefined;
       case 'plan-photo':
         await this.addImages(request.files ?? [], target, 'plan');
@@ -489,6 +489,29 @@ export class VisitStore implements OnDestroy {
       case 'sketch':
         return this.addSketch(target);
     }
+  }
+
+  /**
+   * Légende de chaque photo prise ou choisie (lot 7b, remarque 27) : préremplie avec le libellé de la question,
+   * effacée à la première frappe. Garder le libellé n'enregistre rien : le rapport l'imprime de lui-même.
+   */
+  private async askCaptions(photos: Photo[], target: MediaTarget): Promise<void> {
+    const label = this.targetLabel(target);
+    for (const photo of photos) {
+      const value = await this.dialogs.prompt(`Légende de la photo ${this.number(photo)}`, {
+        initial: label, replaceOnType: true, cancelLabel: label ? 'Garder le libellé' : 'Passer',
+      });
+      const caption = value?.trim();
+      if (caption && caption !== label) await this.updatePhoto(photo.id, { caption });
+    }
+  }
+
+  /** Libellé de la question où l'image est ajoutée (vide hors question). */
+  private targetLabel(target: MediaTarget): string {
+    if (target.itemId === CONCLUSION_ITEM) return 'Conclusion';
+    if (!target.instanceId || !target.itemId) return '';
+    const instance = this.instance(target.instanceId);
+    return (instance ? this.items(instance.sectionId).find((i) => i.id === target.itemId)?.label : undefined) ?? '';
   }
 
   photoViews(instanceId: string | null, itemId: string | null): PhotoView[] {
