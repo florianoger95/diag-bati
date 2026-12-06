@@ -169,9 +169,9 @@ describe('layoutReport', () => {
       ...filler,
       { type: 'heading', level: 2, runs: [{ text: 'BÂTIMENT A' }], anchor: 'h2' },
       { type: 'plan', photo: { photoId: 'plan1', number: 1, kind: 'plan', caption: 'Masse' }, legend: [], anchor: 'p1' },
-      { type: 'annex', pages: 'all', anchor: 'annex' },
+      { type: 'annex', images: ['lex1', 'lex2', 'lex3'], anchor: 'annex' },
       p('après'),
-    ], { ...options, annexPageCount: 3 });
+    ], options);
     const pagesContent = content(pages);
     const tocPage = pagesContent[1];
     const tocTexts = textOps(tocPage).map((o) => o.text);
@@ -180,11 +180,11 @@ describe('layoutReport', () => {
     expect(textOps(pagesContent[2])[0].text).toBe('CHAPITRE A'); // le corps reprend sur une nouvelle page
 
     // page « physique » attendue de chaque ancre
-    const physical = (index: number) => pages.slice(0, index).reduce((n, pg) => n + (pg.kind === 'content' ? 1 : 3), 0) + 1;
+    const physical = (index: number) => index + 1;
     const pageWith = (t: string) => physical(pages.findIndex((pg, i) => i > 1 && pg.kind === 'content' && textOps(pg).some((o) => o.text === t)));
     const expected = {
       'CHAPITRE A': 3, 'BÂTIMENT A': pageWith('BÂTIMENT A'), 'Plan 1 — Masse': pageWith('BÂTIMENT A'),
-      ANNEXE: physical(pages.findIndex((pg) => pg.kind === 'annex')),
+      ANNEXE: physical(pages.findIndex((pg) => imageOps(pg as { ops: Op[] }).some((o) => o.photoId === 'lex1'))),
     };
     expect(expected['BÂTIMENT A']).toBeGreaterThan(3);
     const ops = textOps(tocPage);
@@ -265,9 +265,22 @@ describe('layoutReport', () => {
     });
   });
 
-  it('insère les pages d’annexe à leur place', () => {
-    const pages = layoutReport([p('fin'), { type: 'annex', pages: [2, 3] }], options);
-    expect(pages.map((pg) => pg.kind)).toEqual(['content', 'annex']);
-    expect(pages[1]).toEqual({ kind: 'annex', pages: [2, 3] });
+  it('annexe en images (lot 7f) : une page par image, agrandie à la zone utile sans déformation, sous le petit logo', () => {
+    const o = { ...options, imageSize: (id: string) => (id === 'haute' ? { width: 1000, height: 3000 } : { width: 1600, height: 1200 }) };
+    const pages = content(layoutReport([p('fin'), { type: 'annex', images: ['large', 'haute'] }, p('après')], o));
+    expect(pages.length).toBe(4);
+    const [large] = imageOps(pages[1]);
+    const [haute] = imageOps(pages[2]);
+    expect(large).toMatchObject({ photoId: 'large', mode: 'annex', x: 20 });
+    expect(large.w).toBeCloseTo(contentWidth);
+    expect(large.h).toBeCloseTo((contentWidth * 1200) / 1600);
+    const top = 20 + 28;
+    const height = 500 - 30 - top;
+    expect(haute.y).toBeCloseTo(top);
+    expect(haute.h).toBeCloseTo(height);
+    expect(haute.w).toBeCloseTo(height / 3);
+    expect(haute.x).toBeCloseTo(20 + (contentWidth - height / 3) / 2);
+    expect(logoOps(pages[1]).length).toBe(1);
+    expect(textOps(pages[3])[0].text).toBe('après');
   });
 });

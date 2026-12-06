@@ -94,20 +94,17 @@ describe('renderPdf', () => {
     expect((await textOf(bytes))[0]).toContain('Gras italique');
   });
 
-  it('insère le logo et les photos, et fusionne les pages d’annexe demandées', async () => {
-    const annex = await PDFDocument.create();
-    for (let i = 1; i <= 3; i++) annex.addPage([595, 842]).drawText(`ANNEXE PAGE ${i}`, { x: 50, y: 700, size: 20 });
+  it('insère le logo et les photos, puis une image d’annexe par page (lot 7f)', async () => {
     const logo = await texturedJpeg(300, 120, 0.8);
     const bytes = await renderPdf(model([
       para('Corps'),
       { type: 'photos', photos: [{ photoId: 'a', number: 1, kind: 'photo', caption: 'Souche' }] },
-      { type: 'annex', pages: [2] },
-    ]), config, await assets({ annex: await annex.save(), logo: { bytes: logo, type: 'jpg', width: 300, height: 120 } }));
+      { type: 'annex', images: ['lex1', 'lex2'] },
+    ]), config, await assets({ logo: { bytes: logo, type: 'jpg', width: 300, height: 120 } }));
     const texts = await textOf(bytes);
-    expect(texts.length).toBe(2);
+    expect(texts.length).toBe(3);
     expect(texts[0]).toContain('Photo 1 — Souche');
-    expect(texts[1]).toContain('ANNEXE PAGE 2');
-    expect(texts[1]).toContain('2 / 2');
+    expect(texts[2]).toContain('3 / 3');
   });
 
   it('pose un plan vectoriel avec son calque d’annotations', async () => {

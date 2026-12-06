@@ -3,6 +3,7 @@ import { Routes } from '@angular/router';
 export const routes: Routes = [
   { path: '', loadComponent: () => import('./features/projects/home.page').then((m) => m.HomePage), title: 'Dossiers — Diag bâti' },
   { path: 'reglages', loadComponent: () => import('./features/settings/settings.page').then((m) => m.SettingsPage), title: 'Réglages' },
+  { path: 'reglages/lexique', loadComponent: () => import('./features/settings/lexicon.page').then((m) => m.LexiconPage), title: 'Lexique' },
   { path: 'dossiers/nouveau', loadComponent: () => import('./features/projects/new-project.page').then((m) => m.NewProjectPage), title: 'Nouveau dossier' },
   { path: 'dossiers/:projectId', loadComponent: () => import('./features/projects/project.page').then((m) => m.ProjectPage), title: 'Dossier' },
   {

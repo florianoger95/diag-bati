@@ -1,8 +1,8 @@
-import { inject, Injectable, signal } from '@angular/core';
+import { computed, inject, Injectable, signal } from '@angular/core';
 import { AssetKey, StoredAsset } from '../db/diag-repository';
-import { CompiledLexicon, compileLexicon, Lexicon } from '../report/lexicon';
 import { FirmInfo, ReportConfig } from '../report/report-model';
 import { DataService } from './data.service';
+import { LexiconService } from './lexicon.service';
 
 async function fetchJson<T>(path: string): Promise<T> {
   const response = await fetch(new URL(path, document.baseURI));
@@ -11,12 +11,13 @@ async function fetchJson<T>(path: string): Promise<T> {
 }
 
 /**
- * Identité du cabinet et fichiers importés sur l'iPad (logo, police, annexe lexique),
- * plus la configuration du rapport et le lexique livrés avec l'app.
+ * Identité du cabinet et fichiers importés sur l'iPad (logos, police), configuration du rapport livrée avec l'app,
+ * et lexique de l'iPad (lot 7f, `LexiconService`).
  */
 @Injectable({ providedIn: 'root' })
 export class CabinetService {
   private readonly data = inject(DataService);
+  private readonly lexicons = inject(LexiconService);
 
   readonly firm = signal<FirmInfo>({ name: '', lines: [] });
   /** Logo de la page de garde. */
@@ -24,9 +25,9 @@ export class CabinetService {
   /** Petit logo des autres pages. */
   readonly logoSmall = signal<StoredAsset | undefined>(undefined);
   readonly font = signal<StoredAsset | undefined>(undefined);
-  readonly annex = signal<StoredAsset | undefined>(undefined);
   readonly config = signal<ReportConfig | null>(null);
-  readonly lexicon = signal<CompiledLexicon | null>(null);
+  /** Lexique actif : null sans mot illustré par une image (ni astérisque ni annexe). */
+  readonly lexicon = computed(() => this.lexicons.compiled());
   private loading?: Promise<void>;
 
   private done = false;
@@ -45,17 +46,16 @@ export class CabinetService {
 
   private async doLoad(): Promise<void> {
     const repo = this.data.repo;
-    const [firm, logo, logoSmall, font, annex] = await Promise.all([
-      repo.getFirm(), repo.getAsset('logo'), repo.getAsset('logoSmall'), repo.getAsset('font'), repo.getAsset('annex'),
+    const [firm, logo, logoSmall, font] = await Promise.all([
+      repo.getFirm(), repo.getAsset('logo'), repo.getAsset('logoSmall'), repo.getAsset('font'),
     ]);
     if (firm) this.firm.set(firm);
     this.logo.set(logo);
     this.logoSmall.set(logoSmall);
     this.font.set(font);
-    this.annex.set(annex);
+    await (this.done ? this.lexicons.reload() : this.lexicons.load());
     try {
       this.config.set(await fetchJson<ReportConfig>('config/report.config.json'));
-      this.lexicon.set(compileLexicon(await fetchJson<Lexicon>('config/lexicon.json')));
     } catch {
       // hors ligne avant la première mise en cache : le rapport l'indiquera
     }
@@ -102,17 +102,6 @@ export class CabinetService {
     await this.save('font', new Blob([bytes], { type: 'font/ttf' }), { name: file.name, family });
   }
 
-  async importAnnex(file: File): Promise<void> {
-    const { PDFDocument } = await import('pdf-lib');
-    let pages: number;
-    try {
-      pages = (await PDFDocument.load(await file.arrayBuffer())).getPageCount();
-    } catch {
-      throw new Error("Ce fichier n'est pas un PDF lisible (ou il est protégé).");
-    }
-    await this.save('annex', file, { name: file.name, pages });
-  }
-
   async remove(key: AssetKey): Promise<void> {
     await this.data.repo.deleteAsset(key);
     this.signalFor(key).set(undefined);
@@ -124,6 +113,6 @@ export class CabinetService {
   }
 
   private signalFor(key: AssetKey) {
-    return key === 'logo' ? this.logo : key === 'logoSmall' ? this.logoSmall : key === 'font' ? this.font : this.annex;
+    return key === 'logo' ? this.logo : key === 'logoSmall' ? this.logoSmall : this.font;
   }
 }

@@ -40,14 +40,12 @@ export interface DocxLogo { bytes: Uint8Array; type: 'png' | 'jpg'; width: numbe
 
 export interface DocxAssets {
   imageSize(photoId: string): { width: number; height: number };
-  /** Image aplatie (JPEG), une à la fois. */
+  /** Image aplatie (JPEG), une à la fois (images de l'annexe comprises). */
   loadRaster(photoId: string): Promise<RasterImage>;
   /** Logo de la page de garde (en-tête de la première page). */
   logo?: DocxLogo;
   /** Petit logo des pages suivantes. */
   logoSmall?: DocxLogo;
-  /** Pages de l'annexe lexique converties en images. */
-  annexPages?: (pages: 'all' | number[]) => Promise<RasterImage[]>;
   onProgress?(done: number, total: number): void;
 }
 
@@ -132,7 +130,7 @@ export async function renderDocx(model: ReportModel, config: ReportConfig, asset
   // une section Word par format de page (lot 7e : synthèse des désordres en A3 paysage)
   const sections: { format: PageFormat; children: (Paragraph | Table)[] }[] = [{ format: config.page.size, children: [] }];
   let children = sections[0].children;
-  const total = model.blocks.reduce((n, b) => n + (b.type === 'photos' ? b.photos.length : b.type === 'plan' ? 1 : 0), 0);
+  const total = model.blocks.reduce((n, b) => n + (b.type === 'photos' ? b.photos.length : b.type === 'plan' ? 1 : b.type === 'annex' ? b.images.length : 0), 0);
   let done = 0;
   const load = async (id: string) => {
     const raster = await assets.loadRaster(id);
@@ -277,11 +275,11 @@ export async function renderDocx(model: ReportModel, config: ReportConfig, asset
         break;
       }
       case 'annex': {
-        const pages = (await assets.annexPages?.(block.pages)) ?? [];
-        pages.forEach((page, i) => {
-          const picture = [image(page, width, pageHeightPx)];
+        // une image du lexique par page, agrandie à la zone utile (lot 7f) ; marge pour le petit logo de l'en-tête
+        for (const [i, id] of block.images.entries()) {
+          const picture = [image(await load(id), width, pageHeightPx - 48)];
           children.push(new Paragraph({ alignment: AlignmentType.CENTER, pageBreakBefore: true, children: i === 0 ? anchored(block.anchor, picture) : picture }));
-        });
+        }
         break;
       }
     }

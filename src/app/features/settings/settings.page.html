@@ -78,32 +78,21 @@
     </details>
   </section>
 
-  <section class="card stack" aria-labelledby="t-annexe">
-    <h2 id="t-annexe">Annexe lexique</h2>
-    <div class="file">
-      @if (cabinet.annex(); as annex) {
-        <span class="ok"><app-icon name="check" size="sm" />{{ annex.name }}</span><span class="hint">({{ annex.pages }} pages, importée le {{ annex.updatedAt | date: 'dd/MM/yyyy' }})</span>
-        <button class="btn btn-small btn-danger" type="button" (click)="remove('annex', 'l’annexe')">Retirer</button>
-      } @else {
-        <span class="missing">Annexe non importée : pas d'astérisques ni d'annexe dans les rapports.</span>
-      }
-      <label class="btn btn-small">
-        {{ cabinet.annex() ? 'Remplacer' : 'Importer le PDF de l’annexe' }}
-        <input type="file" accept="application/pdf" hidden (change)="pick($event, 'annex')" data-testid="import-annex" />
-      </label>
-      @if (busy() === 'annex') { <span class="hint">Lecture…</span> }
-    </div>
-    <details>
-      <summary>Comment préparer ce PDF ?</summary>
+  <section class="card stack" aria-labelledby="t-lexique">
+    <h2 id="t-lexique">Lexique</h2>
+    @if (lexicons.lexicon(); as lex) {
       <p>
-        Dans Word, copiez les pages « ANNEXE – LEXIQUE » d'un rapport dans un document vierge <strong>sans en-tête ni
-        pied de page</strong>, puis enregistrez-le en PDF. L'app y ajoutera le logo et la pagination du rapport.
-        Les schémas sont des images tierces : ce fichier reste sur l'iPad et n'est jamais publié.
+        <strong>{{ lex.images.length }}</strong> image{{ lex.images.length > 1 ? 's' : '' }} d'annexe,
+        <strong>{{ lex.words.length }}</strong> mot{{ lex.words.length > 1 ? 's' : '' }}.
+        @if (!lex.images.length) { <span class="missing">Sans image : pas d'astérisques ni d'annexe dans les rapports.</span> }
       </p>
-      <p>
-        Les termes reconnus sont listés dans <code>config/lexicon.json</code> ({{ cabinet.lexicon()?.lexicon?.terms?.length ?? 0 }} termes).
-      </p>
-    </details>
+    }
+    @if (lexicons.converting()) { <p class="hint">Conversion de l'annexe PDF en images…</p> }
+    <a class="btn btn-small" routerLink="/reglages/lexique" style="align-self: flex-start" data-testid="open-lexicon">Ouvrir le lexique</a>
+    <p class="hint">
+      Les mots associés à une image reçoivent un astérisque dans le rapport, et leurs images vont en annexe.
+      Les images restent sur l'iPad et ne sont jamais publiées.
+    </p>
   </section>
 
   <section class="card stack" aria-labelledby="t-modeles">
@@ -133,7 +122,7 @@
 
   <section class="card stack" aria-labelledby="t-sauvegarde">
     <h2 id="t-sauvegarde">Sauvegarde des réglages</h2>
-    <p class="hint">Cabinet, logo, police et annexe, pour les retrouver sur un autre iPad. Les dossiers s'exportent depuis l'accueil.</p>
+    <p class="hint">Cabinet, logo, police et lexique (mots et images), pour les retrouver sur un autre iPad. Les dossiers s'exportent depuis l'accueil.</p>
     <div class="row">
       <button class="btn btn-small" type="button" (click)="backup.exportSettings()"><app-icon name="upload" size="sm" />Exporter les réglages</button>
       <label class="btn btn-small">

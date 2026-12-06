@@ -19,6 +19,7 @@ Spécification complète : [docs/SPEC.md](docs/SPEC.md).
 - **Lot 7c** : modèle 1.2.0 (préambule et documents sur l'année de construction dans les Conditions de visite, dates de visite supplémentaires, mise à la terre avec seuils, caméra thermique fusionnée avec les relevés de température) et reprise automatique des dossiers en cours.
 - **Lot 7d** : modèle 1.3.0 — bibliothèque « Plans et photos de référence » non imprimée, « Plans de repérage » copiés dans chaque fiche (zoom et recadrage de la copie), « Situer » sur un plan de la fiche avec une petite pastille ; reprise des dossiers en cours proposée au démarrage.
 - **Lot 7e** : préconisations rattachées aux désordres de la fiche, synthèse des désordres en tableau A3 paysage (PDF et Word), sondages avant désordres dans l'écran Synthèse.
+- **Lot 7f** : écran Lexique (images de l'annexe et mots associés, modifiables sur l'iPad), reprise de l'annexe PDF en images, annexe du rapport en images pleine page.
 
 ## Charte 3DE (lot 6a)
 

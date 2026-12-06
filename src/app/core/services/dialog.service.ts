@@ -38,6 +38,10 @@ export interface PickRequest {
   options: { id: string; label: string; url?: string }[];
   multiple: boolean;
   confirmLabel: string;
+  /** Images cochées à l'ouverture (associations d'un mot du lexique, lot 7f). */
+  selected?: string[];
+  /** Valider sans rien cocher est permis (retirer toutes les associations). */
+  allowEmpty?: boolean;
   resolve: (ids: string[] | null) => void;
 }
 
@@ -84,10 +88,12 @@ export class DialogService {
 
   /** Images à choisir sur vignettes (renvoie les identifiants choisis, ou null si annulé). */
   pick(
-    title: string, message: string, options: PickRequest['options'], settings: { multiple?: boolean; confirmLabel?: string } = {},
+    title: string, message: string, options: PickRequest['options'],
+    settings: { multiple?: boolean; confirmLabel?: string; selected?: string[]; allowEmpty?: boolean } = {},
   ): Promise<string[] | null> {
     return new Promise((resolve) => this.current.set({
       kind: 'pick', title, message, options, resolve, multiple: settings.multiple ?? true, confirmLabel: settings.confirmLabel ?? 'Valider',
+      selected: settings.selected, allowEmpty: settings.allowEmpty,
     }));
   }
 

@@ -5,7 +5,7 @@ import { Answer, Photo, Project, Visit } from '../model/data';
 import { sampleTemplate } from '../testing/fixtures';
 import { resolveTemplate } from '../templates/template-engine';
 import { buildReport, formatAnswer, ReportInput } from './build-report';
-import { compileLexicon, Lexicon } from './lexicon';
+import { compileLexicon, UserLexicon } from './lexicon';
 import { Block, ReportConfig } from './report-model';
 import { ResolvedItem } from '../model/template';
 
@@ -70,15 +70,21 @@ const photos: Photo[] = [
     ] }),
 ];
 
-const lexicon: Lexicon = {
-  version: '1', note: '* Mots définis en annexe', groups: [{ id: 'charpente', label: 'Charpente', annexPages: [2] }],
-  terms: [{ id: 'chevron', group: 'charpente', forms: ['chevron', 'chevrons'] }, { id: 'chenau', group: 'charpente', forms: ['chéneau'] }],
+const lexicon: UserLexicon = {
+  note: '* Mots définis en annexe',
+  images: [{ id: 'img-1', title: 'Fenêtres', width: 1000, height: 1400 }, { id: 'img-2', title: 'Charpente', width: 1400, height: 1000 }],
+  words: [
+    { id: 'chevron', forms: ['chevron', 'chevrons'], images: ['img-2'] },
+    { id: 'chenau', forms: ['chéneau'], images: ['img-2'] },
+    // sans image : jamais marqué (lot 7f)
+    { id: 'commentaire', forms: ['encombré'], images: [] },
+  ],
 };
 
 function input(partial: Partial<ReportInput> = {}): ReportInput {
   return {
     project, visit, template: resolved, answers, photos, config,
-    lexicon: compileLexicon(lexicon), hasAnnex: true,
+    lexicon: compileLexicon(lexicon),
     firm: { name: 'Cabinet Test', lines: ['1 rue du Test', 'contact@test.fr'] },
     reportDate: '2026-10-01', ...partial,
   };
@@ -383,7 +389,7 @@ describe('buildReport', () => {
     expect(all.some((t) => t.startsWith('Immédiat : action dans les prochaines semaines ·'))).toBe(false);
     expect(all).not.toContain('* Mots définis en annexe');
     // sans mot du lexique, l’encadré ne garde que les urgences
-    const noAnnex = buildReport(input({ hasAnnex: false })).blocks.find((b) => b.type === 'box') as Extract<Block, { type: 'box' }>;
+    const noAnnex = buildReport(input({ lexicon: undefined })).blocks.find((b) => b.type === 'box') as Extract<Block, { type: 'box' }>;
     expect(noAnnex.paragraphs.length).toBe(4);
   });
 
@@ -394,12 +400,13 @@ describe('buildReport', () => {
     expect(m.photoIds).not.toContain('g2');
   });
 
-  it('lexique : astérisques, note de couverture et annexe ; rien sans annexe importée', () => {
+  it('lexique : astérisques, note de couverture et annexe en images (lot 7f) ; rien sans image', () => {
     expect(model.lexiconTerms).toEqual(['chevron', 'chenau']);
-    expect(model.blocks.at(-1)).toMatchObject({ type: 'annex', pages: 'all' });
+    expect(all).toContain('Chéneau* encombré.'); // « encombré » n'a pas d'image : pas d'astérisque
+    expect(model.blocks.at(-1)).toMatchObject({ type: 'annex', images: ['img-1', 'img-2'] });
     const used = buildReport(input({ config: { ...config, lexicon: { mark: 'every', annex: 'used' } } }));
-    expect(used.blocks.at(-1)).toMatchObject({ type: 'annex', pages: [2] });
-    const noAnnex = buildReport(input({ hasAnnex: false }));
+    expect(used.blocks.at(-1)).toMatchObject({ type: 'annex', images: ['img-2'] });
+    const noAnnex = buildReport(input({ lexicon: compileLexicon({ ...lexicon, images: [] }) }));
     expect(texts(noAnnex.blocks).join(' ')).not.toContain('*');
     expect(noAnnex.blocks.some((b) => b.type === 'annex')).toBe(false);
   });

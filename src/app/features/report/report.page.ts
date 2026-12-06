@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, signa
 import { RouterLink } from '@angular/router';
 import { CabinetService } from '../../core/services/cabinet.service';
 import { DialogService } from '../../core/services/dialog.service';
+import { LexiconService } from '../../core/services/lexicon.service';
 import { formatBytes } from '../../core/services/storage.service';
 import { IconComponent } from '../../shared/ui/icon.component';
 import { VisitStore } from '../visit/visit-store';
@@ -32,6 +33,7 @@ interface Result extends GeneratedReport {
 export class ReportPage {
   readonly store = inject(VisitStore);
   readonly cabinet = inject(CabinetService);
+  private readonly lexicons = inject(LexiconService);
   private readonly dialogs = inject(DialogService);
 
   readonly busy = signal<'pdf' | 'docx' | null>(null);
@@ -65,7 +67,8 @@ export class ReportPage {
         getBlob: (id) => this.store.getBlob(id),
         lexicon: this.cabinet.lexicon(),
         firm: this.cabinet.firm(),
-        logo: this.cabinet.logo(), logoSmall: this.cabinet.logoSmall(), font: this.cabinet.font(), annex: this.cabinet.annex(),
+        logo: this.cabinet.logo(), logoSmall: this.cabinet.logoSmall(), font: this.cabinet.font(),
+        lexiconImage: (id) => this.lexicons.imageBlob(id),
         history: await this.store.history(),
         onProgress: (label, done, total) => this.step.set({ label, done, total }),
       });

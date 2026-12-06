@@ -37,7 +37,7 @@ const blocks: Block[] = [
     { photoId: 'c', number: 3, kind: 'photo', caption: '' },
   ] },
   { type: 'plan', photo: { photoId: 'p', number: 4, kind: 'plan', caption: 'Plan RDC' }, legend: [{ color: '#ff0000', label: 'Fissure structurelle' }] },
-  { type: 'annex', pages: 'all' },
+  { type: 'annex', images: ['l1', 'l2'] },
 ];
 const model: ReportModel = { blocks, photoIds: ['a', 'b', 'c', 'p'], photoNumbers: {}, lexiconTerms: [], fileBaseName: 'Test' };
 
@@ -69,14 +69,13 @@ describe('renderDocx', () => {
     const doc = await zip.file('word/document.xml')!.async('string');
     expect((doc.match(/<w:tbl>/g) ?? []).length).toBe(1);
     expect((doc.match(/<w:tr>|<w:tr /g) ?? []).length).toBe(2); // 3 photos → 2 lignes
-    expect((doc.match(/<a:blip /g) ?? []).length).toBe(4); // 3 photos + 1 plan
+    expect((doc.match(/<a:blip /g) ?? []).length).toBe(4 + 2); // 3 photos, 1 plan, 2 images d'annexe
   });
 
   it('logo de garde en en-tête de première page, petit logo sur les suivantes, pagination et annexe (lot 7a)', async () => {
     const zip = await unzip(await renderDocx(model, config, assets({
       logo: { bytes: JPEG, type: 'jpg', width: 300, height: 120 },
       logoSmall: { bytes: JPEG, type: 'jpg', width: 300, height: 120 },
-      annexPages: async () => [{ bytes: JPEG, width: 1240, height: 1754 }, { bytes: JPEG, width: 1240, height: 1754 }],
     })));
     const doc = await zip.file('word/document.xml')!.async('string');
     expect(doc).toContain('<w:titlePg/>');
@@ -90,7 +89,9 @@ describe('renderDocx', () => {
     const footerXml = await zip.file(footer)!.async('string');
     expect(footerXml).toContain('PAGE');
     expect(footerXml).toContain('NUMPAGES');
-    expect((doc.match(/<a:blip /g) ?? []).length).toBe(4 + 2); // photos, plan, 2 pages d'annexe
+    expect((doc.match(/<a:blip /g) ?? []).length).toBe(4 + 2); // photos, plan, 2 images d'annexe
+    // une image d'annexe par page (lot 7f)
+    expect((doc.match(/<w:pageBreakBefore\/>(?:(?!<\/w:p>)[\s\S])*<a:blip /g) ?? []).length).toBe(2);
   });
 
   it('sommaire : signets sur les titres et les plans, renvois de page à points de conduite, mise à jour à l’ouverture (lot 7b)', async () => {

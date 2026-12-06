@@ -3,6 +3,7 @@
 import { strFromU8, strToU8, unzipSync, Unzipped, zipSync, Zippable } from 'fflate';
 import { AssetKey, AssetMeta, DiagRepository } from '../db/diag-repository';
 import { Answer, Photo, Project, StoredBlob, Visit } from '../model/data';
+import { UserLexicon } from '../report/lexicon';
 import { FirmInfo } from '../report/report-model';
 
 const FORMAT = 'diag-bati';
@@ -47,6 +48,8 @@ interface ProjectData {
 interface SettingsData {
   firm?: FirmInfo;
   assets: { key: AssetKey; meta: AssetMeta; file: string; type: string }[];
+  /** Lexique de l'iPad et ses images (lot 7f). */
+  lexicon?: { data: UserLexicon; images: { id: string; file: string; type: string }[] };
 }
 
 export interface BackupFile {
@@ -114,8 +117,21 @@ export async function exportSettings(repo: DiagRepository): Promise<BackupFile> 
     files[file] = await bytes(blob);
     assets.push({ key, meta, file, type: blob.type });
   }
+  const lexicon = await repo.getLexicon();
+  let lexiconData: SettingsData['lexicon'];
+  if (lexicon) {
+    const images: NonNullable<SettingsData['lexicon']>['images'] = [];
+    for (const image of lexicon.images) {
+      const blob = await repo.getLexiconImage(image.id);
+      if (!blob) continue;
+      const file = `lexique/${image.id}.${ext(blob.type)}`;
+      files[file] = await bytes(blob);
+      images.push({ id: image.id, file, type: blob.type || 'image/jpeg' });
+    }
+    lexiconData = { data: lexicon, images };
+  }
   const manifest: Manifest = { format: FORMAT, version: VERSION, kind: 'settings', exportedAt: new Date().toISOString() };
-  const data: SettingsData = { firm: await repo.getFirm(), assets };
+  const data: SettingsData = { firm: await repo.getFirm(), assets, ...(lexiconData ? { lexicon: lexiconData } : {}) };
   return { bytes: zip(manifest, data, files), fileName: 'Réglages Diag bâti.diag.zip' };
 }
 
@@ -158,6 +174,13 @@ export async function importBackup(
     const settings = data as SettingsData;
     if (settings.firm) await repo.setFirm(settings.firm);
     for (const a of settings.assets) await repo.setAsset(a.key, read(a.file, a.type), a.meta);
+    // le lexique sauvegardé remplace celui de l'iPad (une sauvegarde ancienne, sans lexique, n'y touche pas)
+    if (settings.lexicon) {
+      const images = settings.lexicon.images.map((i) => ({ id: i.id, blob: read(i.file, i.type) }));
+      for (const id of await repo.lexiconImageIds()) await repo.deleteLexiconImage(id);
+      for (const i of images) await repo.setLexiconImage(i.id, i.blob);
+      await repo.setLexicon(settings.lexicon.data);
+    }
     return { kind: 'settings', projectId: '' };
   }
 

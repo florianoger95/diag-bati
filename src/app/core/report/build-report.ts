@@ -3,7 +3,7 @@ import { legendColors } from '../annotation/shapes';
 import { ActionRow, Answer, MeasureRow, OTHER_VALUE, Photo, Project, URGENCIES, URGENCY_DEFINITIONS, URGENCY_LABELS, Urgency, Visit } from '../model/data';
 import { Band, ResolvedItem, ResolvedSection, ResolvedTemplate } from '../model/template';
 import { answerKey, collectActions, collectProbes, defectsWithActions, hasValue, interpretation, isRevised } from '../templates/template-engine';
-import { applyLexicon, CompiledLexicon, LexiconState, stripExclusions } from './lexicon';
+import { annexImages, applyLexicon, CompiledLexicon, LexiconState, stripExclusions } from './lexicon';
 import { findMasterPlan, photoNumbers } from './photo-numbers';
 import { diffWords } from './text-diff';
 import { Block, FirmInfo, ReportConfig, ReportModel, ReportPhoto, Run, TableCell, TableColumn, text, TocEntry } from './report-model';
@@ -16,9 +16,8 @@ export interface ReportInput {
   /** Photos visibles dans la révision de la visite. */
   photos: Photo[];
   config: ReportConfig;
+  /** Lexique de l'iPad : seuls les mots illustrés par une image sont marqués (lot 7f). */
   lexicon?: CompiledLexicon;
-  /** Annexe lexique importée : sans elle, pas d'astérisques. */
-  hasAnnex: boolean;
   firm?: FirmInfo;
   /** Date du rapport (ISO). */
   reportDate: string;
@@ -131,7 +130,7 @@ class Builder {
   /** Applique le lexique à un texte du corps du rapport. */
   lex(t: string): string {
     const clean = stripExclusions(t);
-    if (!this.input.lexicon || !this.input.hasAnnex) return clean;
+    if (!this.input.lexicon) return clean;
     const result = applyLexicon(t, this.input.lexicon, this.lexState);
     for (const term of result.terms) if (!this.terms.includes(term)) this.terms.push(term);
     return result.text;
@@ -494,17 +493,13 @@ function works(b: Builder): void {
   }
 }
 
+/** Annexe (lot 7f) : les images du lexique de l'iPad, une par page ; toutes, ou celles des mots marqués. */
 function lexiconAnnex(b: Builder): void {
-  const { config, lexicon, hasAnnex } = b.input;
-  if (!lexicon || !hasAnnex) return;
-  let pages: 'all' | number[] = 'all';
-  if (config.lexicon.annex === 'used') {
-    if (!b.terms.length) return;
-    const groups = new Set(lexicon.lexicon.terms.filter((t) => b.terms.includes(t.id)).map((t) => t.group));
-    pages = [...new Set(lexicon.lexicon.groups.filter((g) => groups.has(g.id)).flatMap((g) => g.annexPages))].sort((x, y) => x - y);
-  }
-  // pas de titre ajouté : l'annexe importée porte déjà « ANNEXE – LEXIQUE » sur sa première page
-  b.blocks.push({ type: 'annex', pages });
+  const { config, lexicon } = b.input;
+  if (!lexicon) return;
+  const images = annexImages(lexicon.lexicon, config.lexicon.annex, b.terms);
+  // pas de titre ajouté : les planches portent leur propre titre
+  if (images.length) b.blocks.push({ type: 'annex', images });
 }
 
 /**

@@ -74,7 +74,7 @@ export class BackupService {
       const date = new Date(summary.exportedAt).toLocaleDateString('fr-FR');
       if (summary.kind === 'settings') {
         const ok = await this.dialogs.confirm('Restaurer les réglages ?',
-          `Sauvegarde du ${date} : cabinet, logo, police et annexe remplaceront ceux de cet iPad.`, { confirmLabel: 'Restaurer' });
+          `Sauvegarde du ${date} : cabinet, logo, police et lexique remplaceront ceux de cet iPad.`, { confirmLabel: 'Restaurer' });
         if (!ok) return null;
         await importBackup(this.data.repo, bytes);
         await this.cabinet.reload();

@@ -83,7 +83,8 @@ export type Block =
   /** Encadré (« Légende » en tête du rapport) : un titre et des lignes. */
   | { type: 'box'; title: string; paragraphs: Run[][] }
   | { type: 'pageBreak' }
-  | { type: 'annex'; pages: 'all' | number[]; anchor?: string }
+  /** Annexe du lexique (lot 7f) : une image par page, agrandie à la zone utile. */
+  | { type: 'annex'; images: string[]; anchor?: string }
   /** Sommaire (lot 7b, remarque 13) : seul sur sa page, chapitres puis liste des plans. */
   | { type: 'toc'; title: string; entries: TocEntry[]; plansTitle: string; plans: TocEntry[] }
   /** Les blocs suivants vont sur des pages de ce format, à partir d'une nouvelle page (lot 7e). */

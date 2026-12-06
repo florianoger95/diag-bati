@@ -126,4 +126,23 @@ describe('sauvegarde des réglages', () => {
     expect((await target.getAsset('font'))?.family).toBe('Maiandra GD');
     expect(await target.getAsset('annex')).toBeUndefined();
   });
+
+  it('emporte le lexique de l’iPad : mots et images ; il remplace celui de l’autre iPad (lot 7f)', async () => {
+    const lexicon = {
+      note: '* note', images: [{ id: 'i1', title: 'Fenêtres', width: 100, height: 140 }],
+      words: [{ id: 'rejingot', forms: ['rejingot', 'rejingots'], images: ['i1'] }],
+    };
+    await source.setLexicon(lexicon);
+    await source.setLexiconImage('i1', new Blob(['JPEG-I1'], { type: 'image/jpeg' }));
+    await target.setLexicon({ note: '* note', images: [{ id: 'old', title: 'Ancienne', width: 1, height: 1 }], words: [] });
+    await target.setLexiconImage('old', new Blob(['OLD'], { type: 'image/jpeg' }));
+    // une sauvegarde sans lexique ne touche pas à celui de l'iPad
+    await importBackup(target, (await exportSettings(new DiagRepository(new DiagDb(`vide-${Math.random()}`)))).bytes);
+    expect((await target.getLexicon())?.images[0].id).toBe('old');
+
+    await importBackup(target, (await exportSettings(source)).bytes);
+    expect(await target.getLexicon()).toEqual(lexicon);
+    expect(await (await target.getLexiconImage('i1'))?.text()).toBe('JPEG-I1');
+    expect(await target.getLexiconImage('old')).toBeUndefined();
+  });
 });

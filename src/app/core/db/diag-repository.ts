@@ -12,6 +12,7 @@ import {
   VisitCursor,
 } from '../model/data';
 import { ChecklistTemplate } from '../model/template';
+import { UserLexicon } from '../report/lexicon';
 import { FirmInfo } from '../report/report-model';
 import { compareVersions, migrateProject, needsConfirmation } from '../templates/migrations';
 import { isPhotoVisible } from '../templates/template-engine';
@@ -714,6 +715,36 @@ export class DiagRepository {
 
   async deleteAsset(key: AssetKey): Promise<void> {
     await this.db.settings.delete(`asset:${key}`);
+  }
+
+  // ---- lexique de l'iPad (lot 7f) : mots et images de l'annexe -------------------
+
+  async getLexicon(): Promise<UserLexicon | undefined> {
+    return (await this.db.settings.get('lexicon'))?.value as UserLexicon | undefined;
+  }
+
+  async setLexicon(lexicon: UserLexicon): Promise<void> {
+    await this.db.settings.put({ key: 'lexicon', value: lexicon });
+  }
+
+  async setLexiconImage(id: string, blob: Blob): Promise<void> {
+    await this.db.settings.put({ key: `lexicon-image:${id}`, value: await this.storable(blob) });
+  }
+
+  async getLexiconImage(id: string): Promise<Blob | undefined> {
+    const data = (await this.db.settings.get(`lexicon-image:${id}`))?.value as Blob | StoredBinary | undefined;
+    if (!data) return undefined;
+    return data instanceof Blob ? data : new Blob([data.data], { type: data.type });
+  }
+
+  async deleteLexiconImage(id: string): Promise<void> {
+    await this.db.settings.delete(`lexicon-image:${id}`);
+  }
+
+  /** Images gardées (y compris celles qu'aucun mot ni l'ordre du lexique ne référencent plus). */
+  async lexiconImageIds(): Promise<string[]> {
+    const keys = await this.db.settings.where('key').startsWith('lexicon-image:').primaryKeys();
+    return keys.map((k) => String(k).slice('lexicon-image:'.length));
   }
 
   async getFirm(): Promise<FirmInfo | undefined> {

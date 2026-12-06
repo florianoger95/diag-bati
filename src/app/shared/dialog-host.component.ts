@@ -41,7 +41,7 @@ import { DialogService } from '../core/services/dialog.service';
           <div class="row actions">
             <button class="btn" type="button" (click)="dialogs.close(null)">Annuler</button>
             @if (request.multiple) {
-              <button class="btn btn-primary" type="button" [disabled]="!picked().length" (click)="dialogs.close(picked())">{{ request.confirmLabel }}</button>
+              <button class="btn btn-primary" type="button" [disabled]="!picked().length && !request.allowEmpty" (click)="dialogs.close(picked())">{{ request.confirmLabel }}</button>
             }
           </div>
         } @else {
@@ -108,7 +108,8 @@ export class DialogHostComponent {
 
   constructor() {
     effect(() => {
-      if (this.dialogs.current()?.kind === 'pick') this.picked.set([]);
+      const request = this.dialogs.current();
+      if (request?.kind === 'pick') this.picked.set([...(request.selected ?? [])]);
     });
     effect(() => {
       const request = this.dialogs.current();

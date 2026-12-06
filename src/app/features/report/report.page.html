@@ -24,10 +24,12 @@
         <span class="what">Police PDF : {{ cabinet.font()?.family ?? 'Overlock (Maiandra GD non importée)' }}</span>
         @if (!cabinet.font()) { <a class="btn btn-small btn-ghost" routerLink="/reglages">Réglages</a> }
       </li>
-      <li [class.ok]="cabinet.annex()" [class.warn]="!cabinet.annex()">
-        <app-icon [name]="cabinet.annex() ? 'check' : 'alert'" />
-        <span class="what">{{ cabinet.annex() ? 'Annexe lexique importée : astérisques et annexe ajoutés' : 'Annexe lexique non importée : ni astérisques ni annexe' }}</span>
-        @if (!cabinet.annex()) { <a class="btn btn-small btn-ghost" routerLink="/reglages">Réglages</a> }
+      <li [class.ok]="cabinet.lexicon()" [class.warn]="!cabinet.lexicon()">
+        <app-icon [name]="cabinet.lexicon() ? 'check' : 'alert'" />
+        <span class="what">{{ cabinet.lexicon()
+          ? 'Lexique : ' + cabinet.lexicon()!.lexicon.images.length + ' image' + (cabinet.lexicon()!.lexicon.images.length > 1 ? 's' : '') + ' en annexe, astérisques ajoutés'
+          : 'Lexique sans image : ni astérisques ni annexe' }}</span>
+        @if (!cabinet.lexicon()) { <a class="btn btn-small btn-ghost" routerLink="/reglages/lexique">Lexique</a> }
       </li>
       <li class="ok">
         <app-icon name="check" />

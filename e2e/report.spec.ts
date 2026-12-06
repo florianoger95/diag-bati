@@ -31,7 +31,7 @@ test('mode avion : réglages du cabinet, lexique à la saisie, rapport PDF et Wo
   await context.setOffline(true);
   await page.reload();
 
-  // Réglages : cabinet, logo, police, annexe
+  // Réglages : cabinet, logo, police ; Lexique : PDF de l'annexe (une image par page, lot 7f)
   await page.getByRole('link', { name: 'Réglages' }).click();
   await page.getByLabel('Nom du cabinet').fill('Cabinet Test');
   await page.getByLabel('Coordonnées (une ligne par information)').fill('1 rue du Test\ncontact@test.fr');
@@ -39,9 +39,11 @@ test('mode avion : réglages du cabinet, lexique à la saisie, rapport PDF et Wo
   await expect(page.getByAltText('Logo de la page de garde')).toBeVisible();
   await page.getByTestId('import-font').setInputFiles({ name: 'MAIAN.TTF', mimeType: 'font/ttf', buffer: font });
   await expect(page.getByText('Overlock', { exact: true })).toBeVisible();
-  await page.getByTestId('import-annex').setInputFiles({ name: 'annexe.pdf', mimeType: 'application/pdf', buffer: annexPdf });
-  await expect(page.getByText('annexe.pdf', { exact: true })).toBeVisible();
   await page.waitForTimeout(500);
+  await page.getByRole('link', { name: 'Ouvrir le lexique' }).click();
+  await page.getByTestId('lexicon-import-pdf').setInputFiles({ name: 'annexe.pdf', mimeType: 'application/pdf', buffer: annexPdf });
+  await expect(page.getByRole('region', { name: /^Image : / })).toHaveCount(2, { timeout: 20_000 });
+  await page.getByRole('banner').getByRole('link', { name: 'Réglages' }).click();
 
   // Saisie
   await page.getByRole('link', { name: 'Dossiers', exact: true }).click();

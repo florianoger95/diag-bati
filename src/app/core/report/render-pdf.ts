@@ -27,12 +27,11 @@ export interface PdfAssets {
   fonts: { regular: Uint8Array; bold?: Uint8Array; italic?: Uint8Array; boldItalic?: Uint8Array };
   /** Logo de la page de garde (page 1). */
   logo?: LogoAsset;
-  /** Petit logo des pages suivantes et de l'annexe. */
+  /** Petit logo des pages suivantes. */
   logoSmall?: LogoAsset;
   imageSize(photoId: string): { width: number; height: number };
-  /** Appelé une image à la fois, dans l'ordre du rapport. */
+  /** Appelé une image à la fois, dans l'ordre du rapport (images de l'annexe comprises). */
   loadImage(photoId: string): Promise<PdfImage>;
-  annex?: Uint8Array;
   onProgress?(done: number, total: number): void;
 }
 
@@ -136,34 +135,22 @@ export async function renderPdf(model: ReportModel, config: ReportConfig, assets
   const fonts = await Fonts.embed(doc, assets.fonts);
   const [top, right, bottom, left] = config.page.marginsMm.map((m) => m * MM);
 
-  const annexDoc = assets.annex && model.blocks.some((b) => b.type === 'annex') ? await PDFDocument.load(assets.annex) : undefined;
   const pages = layoutReport(model.blocks, {
     pageWidth: A4.width, pageHeight: A4.height, margins: { top, right, bottom, left },
     headerHeight: 64, pageHeaderHeight: SMALL_HEADER, fontSize: config.font.size,
     measure: (t, s, size) => fonts.measure(t, s, size),
     imageSize: (id) => assets.imageSize(id),
     colors: config.colors, logos: { cover: assets.logo, pages: assets.logoSmall }, photoColumns: config.photos.columns,
-    annexPageCount: annexDoc?.getPageCount() ?? 0,
   });
 
   const embed = (l?: LogoAsset) => (l ? (l.type === 'png' ? doc.embedPng(l.bytes) : doc.embedJpg(l.bytes)) : undefined);
   const logo: PDFImage | undefined = await embed(assets.logo);
   const logoSmall: PDFImage | undefined = await embed(assets.logoSmall);
 
-  const totalImages = pages.reduce((n, p) => n + (p.kind === 'content' ? p.ops.filter((o) => o.op === 'image' && o.mode !== 'logo').length : 0), 0);
+  const totalImages = pages.reduce((n, p) => n + p.ops.filter((o) => o.op === 'image' && o.mode !== 'logo').length, 0);
   let done = 0;
-  /** Pages importées (annexe) : reçoivent le logo et la pagination de l'app. */
-  const logoOn: PDFPage[] = [];
 
   for (const layout of pages) {
-    if (layout.kind === 'annex') {
-      if (!annexDoc) continue;
-      const count = annexDoc.getPageCount();
-      const indices = (layout.pages === 'all' ? Array.from({ length: count }, (_, i) => i + 1) : layout.pages)
-        .map((n) => n - 1).filter((i) => i >= 0 && i < count);
-      for (const copied of await doc.copyPages(annexDoc, indices)) logoOn.push(doc.addPage(copied));
-      continue;
-    }
     // A4 portrait, ou A3 paysage pour la synthèse des désordres (lot 7e)
     const page = doc.addPage([layout.width, layout.height]);
     const H = page.getHeight();
@@ -194,7 +181,8 @@ export async function renderPdf(model: ReportModel, config: ReportConfig, assets
             page.drawPage(embedded, box);
             if (image.overlay) page.drawImage(await doc.embedPng(image.overlay), box);
           }
-          page.drawRectangle({ ...box, borderColor: rgb(0.75, 0.75, 0.75), borderWidth: 0.5 });
+          // image d'annexe : sans cadre
+          if (op.mode !== 'annex') page.drawRectangle({ ...box, borderColor: rgb(0.75, 0.75, 0.75), borderWidth: 0.5 });
           assets.onProgress?.(++done, totalImages);
           break;
         }
@@ -202,7 +190,7 @@ export async function renderPdf(model: ReportModel, config: ReportConfig, assets
     }
   }
 
-  // pagination « n / N » (et petit logo sur les pages d'annexe)
+  // pagination « n / N »
   const all = doc.getPages();
   const footerFont = fonts.variant({});
   all.forEach((page, i) => {
@@ -212,12 +200,6 @@ export async function renderPdf(model: ReportModel, config: ReportConfig, assets
     page.drawText(fonts.sanitize(label, footerFont), {
       x: (page.getWidth() - width) / 2, y: bottom / 2, size, font: footerFont.font, color: hexColor(config.colors.text),
     });
-    if (logoSmall && assets.logoSmall && logoOn.includes(page)) {
-      const { width: lw, height: lh } = assets.logoSmall;
-      const h = SMALL_HEADER * 0.75;
-      const w = Math.min(page.getWidth() / 3, (h * lw) / lh);
-      page.drawImage(logoSmall, { x: left, y: page.getHeight() - top - (w * lh) / lw, width: w, height: (w * lh) / lw });
-    }
   });
 
   return doc.save({ useObjectStreams: true });

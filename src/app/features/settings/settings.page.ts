@@ -1,9 +1,9 @@
-import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AssetKey } from '../../core/db/diag-repository';
 import { BackupService } from '../../core/services/backup.service';
 import { CabinetService } from '../../core/services/cabinet.service';
+import { LexiconService } from '../../core/services/lexicon.service';
 import { TemplateCatalogService } from '../../core/services/template-catalog.service';
 import { DialogService } from '../../core/services/dialog.service';
 import { formatBytes, StorageService } from '../../core/services/storage.service';
@@ -13,7 +13,7 @@ import { IconComponent } from '../../shared/ui/icon.component';
 /** Réglages : identité du cabinet et fichiers importés sur l'iPad (jamais publiés sur le site). */
 @Component({
   selector: 'app-settings-page',
-  imports: [RouterLink, DatePipe, AutoGrowDirective, IconComponent],
+  imports: [RouterLink, AutoGrowDirective, IconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './settings.page.html',
   styles: `
@@ -31,6 +31,7 @@ export class SettingsPage {
   readonly storage = inject(StorageService);
   readonly catalog = inject(TemplateCatalogService);
   readonly backup = inject(BackupService);
+  readonly lexicons = inject(LexiconService);
   private readonly dialogs = inject(DialogService);
 
   readonly name = signal('');
@@ -84,7 +85,6 @@ export class SettingsPage {
     try {
       if (key === 'logo' || key === 'logoSmall') await this.cabinet.importLogo(file, key);
       else if (key === 'font') await this.cabinet.importFont(file);
-      else await this.cabinet.importAnnex(file);
       this.dialogs.notify('Fichier importé.');
       void this.storage.refresh();
     } catch (e) {

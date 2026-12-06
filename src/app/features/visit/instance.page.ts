@@ -39,8 +39,8 @@ export class InstancePage {
   readonly urgencyLevel = URGENCY_LEVEL;
   readonly urgencyLegend = URGENCY_LEGEND;
 
-  /** Lexique actif seulement si l'annexe est importée (sinon pas d'astérisques au rapport). */
-  readonly lexicon = computed(() => (this.cabinet.annex() ? this.cabinet.lexicon() : null));
+  /** Lexique actif : mots illustrés par une image de l'annexe (lot 7f). */
+  readonly lexicon = computed(() => this.cabinet.lexicon());
   readonly instance = computed(() => this.store.instance(this.instanceId()));
   readonly section = computed(() => {
     const i = this.instance();

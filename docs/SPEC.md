@@ -417,7 +417,9 @@ Le lexique initial est rempli à partir des étiquettes des schémas de l'annexe
 - Pendant la saisie, les termes du lexique détectés sont **soulignés en pointillé** sous la zone d'observation.
 - Un appui long sur l'un d'eux propose « Ne pas marquer ici ». L'app ajoute alors un caractère invisible (U+2060) juste après le mot ; le marquage l'ignore et il est retiré à l'export. Comme ce caractère est attaché au mot, il suit les modifications du texte.
 
-**Annexe** :
+> **Depuis le lot 7f**, le lexique et l'annexe sont gérés dans l'écran Lexique de l'app (images et mots propres à l'iPad) ; `lexicon.json` ne sert plus que de point de départ. Voir §9.4, lot 7f.
+
+**Annexe** (jusqu'au lot 7e) :
 - les schémas sont des images tierces, dont certaines portent la mention « reproduction interdite ». Comme la police, ils ne sont **pas publiés sur le site** : tu exportes une fois l'annexe de ton Word en PDF et tu l'importes dans Réglages → Lexique ;
 - **PDF** : les pages de l'annexe sont fusionnées en vectoriel, sous le titre « ANNEXE – LEXIQUE », avec l'en-tête logo et la pagination de l'app ;
 - **DOCX** : les pages sont converties en images par pdf.js, à pleine largeur ;
@@ -535,6 +537,7 @@ Ordre de grandeur : 120 photos ≈ 60 Mo par dossier.
 | 7c | Modèle 1.2.0 : préambule et documents sur l'année de construction dans les Conditions de visite, dates de visite supplémentaires, mise à la terre avec seuils, caméra thermique fusionnée avec les relevés de température · reprise automatique des dossiers en cours | Dossier en cours repris au démarrage ; impédance de 100 Ω signalée « supérieure au seuil » à la saisie et dans le rapport |
 | 7d | Modèle 1.3.0 : bibliothèque « Plans et photos de référence » non imprimée, plans de repérage copiés dans chaque fiche (zoom et recadrage), « Situer » sur un plan de la fiche, pastille petite · reprise proposée des dossiers en cours | Plan de niveau copié dans une pièce, recadré sur la pièce, photo située dessus ; rapport sans la bibliothèque |
 | 7e | Préconisations rattachées aux désordres de la fiche, synthèse des désordres en tableau A3 paysage (PDF et Word, 6 colonnes), sondages avant désordres dans l'écran Synthèse | Fiche avec deux désordres, dont un à deux préconisations : tableau A3 paysage à cellules fusionnées dans le PDF et dans Word, sondages de nouveau en A4 |
+| 7f | Écran Lexique : images de l'annexe consultées, ajoutées, remplacées, rognées ; mots et variantes associés à chaque image · reprise de l'annexe PDF en images · annexe du rapport en images pleine page | Mot nouveau associé à une image : astérisque dans le rapport et image agrandie en annexe, dans le PDF et dans Word |
 
 ### 9.1 Lot 5b — détail
 
@@ -969,3 +972,39 @@ Tests écrits avant le code :
   - `layout-pdf.spec` : taille de chaque page, en-tête répété, désordre gardé sur une page, retour en A4 sur une nouvelle page ;
   - `render-docx.spec` : deuxième section en A3 paysage, fusion verticale (`vMerge`), retour en A4 ;
 - E2E `lot7e.spec` : « + Préconisation » sous un désordre de la fiche, préconisation libre, rubriques de la Synthèse (sondages avant désordres), tableau dans le PDF (page A3 paysage) et dans Word.
+
+#### Lot 7f — écran Lexique, annexe en images
+
+Remarques 8 et 22, précisions de la relecture et du 6 décembre : **aucune liste n'est fournie** ; les utilisateurs consultent, modifient et ajoutent eux-mêmes les images, et y associent les mots que l'app ne détecte pas (variantes, pluriels). L'annexe PDF est remplacée par ces images.
+
+- **Lexique de l'iPad** (`UserLexicon`, réglages de l'iPad, jamais dans le dépôt) :
+  - des **images** (`LexiconImage` : titre, dimensions), dans l'ordre de l'annexe ; chaque image est un JPEG gardé dans la base, comme le logo ;
+  - des **mots** (`LexiconWord` : formes reconnues, exceptions, images associées) ; un mot peut renvoyer à plusieurs images ;
+  - seuls les mots associés à au moins une image sont repérés : astérisque dans le rapport, soulignés à la saisie ;
+  - la note « * Les mots signalés… » est reprise du lexique livré.
+- **Reprise (une fois, au démarrage) :**
+  - les mots du lexique livré (`config/lexicon.json`) deviennent les mots de l'iPad, avec le numéro des pages de l'annexe qui les illustrent ;
+  - si l'annexe PDF a été importée, chaque page devient une image (rognée), titrée d'après les groupes de la page ; chaque mot est associé aux images de ses pages ; le PDF est ensuite retiré des Réglages ;
+  - sans annexe importée, les mots restent sans image jusqu'à ce qu'on les associe ;
+  - « Importer un PDF » dans l'écran Lexique refait la même chose : une image par page, et les mots encore sans image sont associés d'après leurs pages ; une sauvegarde de réglages ancienne (avec annexe PDF) est reprise de même.
+- **Écran Lexique** (Réglages → « Ouvrir le lexique ») :
+  - chaque image en grand, avec son titre modifiable et ses mots ;
+  - « + Image » (photo ou fichier) et « Importer un PDF » ; chaque image est **rognée automatiquement** (marges blanches retirées) ;
+  - par image : « Remplacer », « Monter », « Descendre », « Supprimer » (après confirmation ; ses mots restent, sans cette image) ;
+  - « + Mot » : le mot et ses variantes, séparés par des virgules (« jouée, jouées ») ; s'il existe déjà, ses formes sont complétées et l'image lui est associée ;
+  - un mot touché propose : « Modifier les variantes », « Associer aux images » (choix sur vignettes), « Retirer de cette image », « Supprimer le mot » ;
+  - « Chercher un mot » filtre les images ; « Mots sans image » liste les mots à associer.
+- **Annexe du rapport (22) :**
+  - chaque image sur sa propre page, agrandie à toute la zone utile sans déformation (petit logo et pagination comme les autres pages), dans le PDF et dans Word ;
+  - `annex: "all"` : toutes les images, dans l'ordre de l'écran ; `"used"` : celles des mots marqués ;
+  - sans image, pas d'annexe ni d'astérisque ; la page Rapport le signale et renvoie au Lexique.
+- **Sauvegarde des réglages :** elle emporte le lexique (mots et images) : c'est ainsi qu'on le copie sur un autre iPad.
+
+Tests écrits avant le code :
+- unitaires :
+  - `lexicon.spec` : reprise du lexique livré, association par pages, mots actifs seulement s'ils ont une image, ajout d'un mot (formes fusionnées), suppression d'une image, ordre de l'annexe (`all`, `used`), découpage des variantes, rognage des marges blanches ;
+  - `build-report.spec` : annexe en images, astérisques seulement avec une image ;
+  - `layout-pdf.spec` : une page par image, image agrandie sans déformation ;
+  - `render-docx.spec` : une image par page en annexe ;
+  - `backup.spec` : le lexique suit la sauvegarde des réglages ;
+- E2E `lot7f.spec` : import d'un PDF dans le Lexique, ajout d'une image et d'un mot, astérisque et annexe dans le PDF et dans Word.

@@ -32,16 +32,14 @@ export interface LayoutOptions {
   /** Logos importés : `cover` en page 1, `pages` (plus petit) ensuite. Un logo absent n'est pas remplacé par l'autre. */
   logos: { cover?: { width: number; height: number }; pages?: { width: number; height: number } };
   photoColumns: number;
-  /** Nombre de pages de l'annexe importée (bloc `annex` « all »), pour les numéros du sommaire. */
-  annexPageCount?: number;
 }
 
 export type Op =
   | { op: 'text'; x: number; y: number; text: string; size: number; bold?: boolean; italic?: boolean; underline?: boolean; color: string }
-  | { op: 'image'; x: number; y: number; w: number; h: number; photoId: string; mode: 'photo' | 'plan' | 'logo' }
+  | { op: 'image'; x: number; y: number; w: number; h: number; photoId: string; mode: 'photo' | 'plan' | 'logo' | 'annex' }
   | { op: 'rect'; x: number; y: number; w: number; h: number; fill?: string; stroke?: string };
 
-export type PageLayout = { kind: 'content'; ops: Op[]; width: number; height: number } | { kind: 'annex'; pages: 'all' | number[] };
+export type PageLayout = { kind: 'content'; ops: Op[]; width: number; height: number };
 
 const LINE = 1.35;
 const GAP = 10;
@@ -87,7 +85,7 @@ class Layout {
   setFormat(size: PageSize): void {
     this.nextSize = size;
     const last = this.pages.at(-1);
-    if (!last || last.kind !== 'content') return;
+    if (!last) return;
     if (this.fresh) {
       this.size = size;
       last.width = size.width;
@@ -116,7 +114,7 @@ class Layout {
   }
 
   newPage(): void {
-    const index = this.pages.filter((p) => p.kind === 'content').length;
+    const index = this.pages.length;
     this.ops = [];
     this.size = this.nextSize;
     this.pending = false;
@@ -135,7 +133,7 @@ class Layout {
   }
 
   ensure(height: number): void {
-    if (!this.pages.length || this.pages.at(-1)!.kind !== 'content' || this.pending) this.newPage();
+    if (!this.pages.length || this.pending) this.newPage();
     else if (height > this.remaining && !this.fresh) this.newPage();
   }
 
@@ -158,13 +156,9 @@ class Layout {
     this.y = y;
   }
 
-  annex(pages: 'all' | number[]): void {
-    this.pages.push({ kind: 'annex', pages });
-  }
-
-  /** Numéro « physique » de la page courante, pages de l'annexe comprises. */
+  /** Numéro de la page courante. */
   pageNumber(): number {
-    return this.pages.reduce((n, p) => n + (p.kind === 'content' ? 1 : p.pages === 'all' ? this.o.annexPageCount ?? 0 : p.pages.length), 0);
+    return this.pages.length;
   }
 
   /** Opérations de la page courante (le sommaire y ajoute ses numéros une fois la mise en page finie). */
@@ -377,6 +371,27 @@ function layoutBox(l: Layout, title: string, paragraphs: Run[][], o: LayoutOptio
   l.setCursor(top + pad);
   l.writeLines(lines, size, l.left + pad, inner);
   l.setCursor(top + height + GAP);
+}
+
+/**
+ * Annexe du lexique (lot 7f) : chaque image seule sur sa page, agrandie à toute la zone utile sans déformation,
+ * centrée en largeur, sous le logo de la page ; ce qui suit reprend sur une nouvelle page.
+ */
+function layoutAnnex(l: Layout, images: string[], o: LayoutOptions, onFirstPage: () => void): void {
+  images.forEach((id, index) => {
+    l.ensure(0);
+    if (!l.atTop) l.newPage();
+    if (index === 0) onFirstPage();
+    const size = o.imageSize(id);
+    let w = l.width;
+    let h = (w * size.height) / size.width;
+    if (h > l.contentHeight) {
+      h = l.contentHeight;
+      w = (h * size.width) / size.height;
+    }
+    l.push({ op: 'image', x: l.left + (l.width - w) / 2, y: l.top, w, h, photoId: id, mode: 'annex' });
+    l.setCursor(l.bottom);
+  });
 }
 
 /** Une ligne et ses sous-lignes : les cellules fusionnées (`rowSpan`) ne sont jamais coupées. */
@@ -597,8 +612,9 @@ export function layoutReport(blocks: Block[], o: LayoutOptions): PageLayout[] {
         if (block.anchor) anchors.set(block.anchor, l.pageNumber());
         break;
       case 'annex':
-        if (block.anchor) anchors.set(block.anchor, l.pageNumber() + 1);
-        l.annex(block.pages);
+        layoutAnnex(l, block.images, o, () => {
+          if (block.anchor) anchors.set(block.anchor, l.pageNumber());
+        });
         break;
       case 'toc':
         tocLines.push(...layoutToc(l, block, o));
