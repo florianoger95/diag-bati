@@ -8,7 +8,6 @@ import { formatAnswer } from '../../core/report/build-report';
 import { answerSummary, questionList, questionMarks } from '../../core/templates/question-list';
 import { isProbeRelated } from '../../core/templates/template-engine';
 import { CabinetService } from '../../core/services/cabinet.service';
-import { DialogService } from '../../core/services/dialog.service';
 import { MediaRequest, MediaSource } from '../../shared/photo-strip.component';
 import { IconComponent } from '../../shared/ui/icon.component';
 import { UrgencyMeterComponent } from '../../shared/ui/urgency.component';
@@ -29,7 +28,6 @@ export const SYNTHESIS_Q = '_synthese';
 export class InstancePage {
   readonly instanceId = input.required<string>();
   readonly store = inject(VisitStore);
-  private readonly dialogs = inject(DialogService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly injector = inject(Injector);
