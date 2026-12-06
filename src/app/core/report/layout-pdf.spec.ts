@@ -12,6 +12,7 @@ const options: LayoutOptions = {
   colors: { text: '#000000', heading: '#000000', caption: '#44546A', revision: '#7030A0' },
   logos: { cover: { width: 200, height: 100 }, pages: { width: 200, height: 100 } },
   photoColumns: 2,
+  formats: { 'A3-landscape': { width: 600, height: 400 } },
 };
 
 const p = (t: string): Block => ({ type: 'paragraph', runs: [{ text: t }] });
@@ -198,6 +199,70 @@ describe('layoutReport', () => {
     expect(ops.find((o) => o.text === 'BÂTIMENT A')!.x).toBeGreaterThan(ops.find((o) => o.text === 'CHAPITRE A')!.x);
     // l'annexe compte ses 3 pages : « après » vient ensuite
     expect(physical(pages.findIndex((pg) => pg.kind === 'content' && textOps(pg).some((o) => o.text === 'après')))).toBe(expected.ANNEXE + 3);
+  });
+
+  describe('format de page et tableau (lot 7e)', () => {
+    const size = (pg: Extract<PageLayout, { kind: 'content' }>) => [pg.width, pg.height];
+    const columns = [
+      { title: 'N°', width: 0.1 }, { title: 'Lieu', width: 0.2 }, { title: 'Obs', width: 0.2 },
+      { title: 'Urg', width: 0.1 }, { title: 'Préco', width: 0.3 }, { title: 'Éch', width: 0.1 },
+    ];
+    const cell = (t: string, rowSpan?: number) => ({ paragraphs: [[{ text: t }]], ...(rowSpan ? { rowSpan } : {}) });
+    /** Désordre n à deux préconisations. */
+    const group = (n: number) => [
+      [cell(String(n), 2), cell(`Lieu ${n}`, 2), cell(`Obs ${n}`, 2), cell('Imm', 2), cell(`P${n}a`), cell('Imm')],
+      [cell(`P${n}b`), cell('Court')],
+    ];
+    const table = (count: number): Block => ({ type: 'table', columns, rows: Array.from({ length: count }, (_, i) => group(i + 1)).flat() });
+
+    it('pages A3 paysage le temps du chapitre, puis retour au format du rapport sur une nouvelle page', () => {
+      const pages = content(layoutReport([
+        p('avant'),
+        { type: 'pageFormat', format: 'A3-landscape' },
+        { type: 'heading', level: 1, runs: [{ text: 'SYNTHÈSE' }], pageBreakBefore: true },
+        table(1),
+        { type: 'pageFormat', format: 'A4' },
+        { type: 'heading', level: 1, runs: [{ text: 'SONDAGES' }] },
+        p('après'),
+      ], options));
+      expect(pages.map(size)).toEqual([[400, 500], [600, 400], [400, 500]]);
+      expect(textOps(pages[1])[0].text).toBe('SYNTHÈSE');
+      expect(textOps(pages[2])[0].text).toBe('SONDAGES');
+      // tableau sur toute la largeur utile de la page A3
+      const rects = pages[1].ops.filter((o): o is Extract<Op, { op: 'rect' }> => o.op === 'rect');
+      expect(Math.min(...rects.map((r) => r.x))).toBeCloseTo(20);
+      expect(Math.max(...rects.map((r) => r.x + r.w))).toBeCloseTo(600 - 20);
+    });
+
+    it('pas de page blanche : en haut de page, le format change la page courante ; en fin de rapport, rien n’est ajouté', () => {
+      expect(content(layoutReport([{ type: 'pageFormat', format: 'A3-landscape' }, p('x')], options)).map(size)).toEqual([[600, 400]]);
+      expect(content(layoutReport([p('x'), { type: 'pageFormat', format: 'A3-landscape' }], options)).map(size)).toEqual([[400, 500]]);
+    });
+
+    it('tableau : en-tête répété sur chaque page, désordre jamais coupé, cellules fusionnées sur la hauteur de leurs sous-lignes', () => {
+      const pages = content(layoutReport([{ type: 'pageFormat', format: 'A3-landscape' }, table(20)], options));
+      expect(pages.length).toBeGreaterThan(1);
+      const rects = (pg: { ops: Op[] }) => pg.ops.filter((o): o is Extract<Op, { op: 'rect' }> => o.op === 'rect');
+      for (const page of pages) {
+        expect(textOps(page)[0].text).toBe('N°');
+        expect(page.width).toBe(600);
+        for (const op of [...textOps(page), ...rects(page)]) expect(op.y).toBeLessThanOrEqual(400 - 30);
+        const groups = textOps(page).filter((o) => /^Obs \d+$/.test(o.text)).length;
+        // colonne 1 : en-tête + une cellule par désordre ; colonne 5 : en-tête + deux sous-lignes par désordre
+        expect(rects(page).filter((r) => Math.abs(r.x - 20) < 0.01).length).toBe(1 + groups);
+        expect(rects(page).filter((r) => Math.abs(r.x - (20 + 0.6 * 560)) < 0.01).length).toBe(1 + 2 * groups);
+        // chaque désordre de la page y a ses deux préconisations
+        for (const t of textOps(page).filter((o) => /^Obs \d+$/.test(o.text))) {
+          const n = t.text.slice(4);
+          expect(textOps(page).map((o) => o.text)).toEqual(expect.arrayContaining([`P${n}a`, `P${n}b`]));
+        }
+      }
+      const first = rects(pages[0]);
+      const merged = first.filter((r) => Math.abs(r.x - 20) < 0.01)[1];
+      const subRows = first.filter((r) => Math.abs(r.x - (20 + 0.6 * 560)) < 0.01).slice(1, 3);
+      expect(merged.h).toBeCloseTo(subRows[0].h + subRows[1].h);
+      expect(merged.y).toBeCloseTo(subRows[0].y);
+    });
   });
 
   it('insère les pages d’annexe à leur place', () => {

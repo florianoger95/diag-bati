@@ -46,6 +46,27 @@ export interface ReportPhoto {
   caption: string;
 }
 
+/** Formats de page (lot 7e) : celui du rapport (A4 portrait) et l'A3 paysage de la synthèse des désordres. */
+export type PageFormat = 'A4' | 'A3-landscape';
+
+/** Dimensions en millimètres (largeur × hauteur, orientation comprise). */
+export const PAGE_FORMATS_MM: Record<PageFormat, { width: number; height: number }> = {
+  A4: { width: 210, height: 297 },
+  'A3-landscape': { width: 420, height: 297 },
+};
+
+export interface TableColumn {
+  title: string;
+  /** Part de la largeur utile (la somme des colonnes vaut 1). */
+  width: number;
+}
+
+/** Cellule de tableau : un ou plusieurs paragraphes ; `rowSpan` fusionne avec les lignes suivantes, qui l'omettent. */
+export interface TableCell {
+  paragraphs: Run[][];
+  rowSpan?: number;
+}
+
 /** Ligne du sommaire : renvoie au bloc portant la même ancre. */
 export interface TocEntry {
   level: 1 | 2;
@@ -64,7 +85,11 @@ export type Block =
   | { type: 'pageBreak' }
   | { type: 'annex'; pages: 'all' | number[]; anchor?: string }
   /** Sommaire (lot 7b, remarque 13) : seul sur sa page, chapitres puis liste des plans. */
-  | { type: 'toc'; title: string; entries: TocEntry[]; plansTitle: string; plans: TocEntry[] };
+  | { type: 'toc'; title: string; entries: TocEntry[]; plansTitle: string; plans: TocEntry[] }
+  /** Les blocs suivants vont sur des pages de ce format, à partir d'une nouvelle page (lot 7e). */
+  | { type: 'pageFormat'; format: PageFormat }
+  /** Tableau à ligne d'en-tête répétée (synthèse des désordres, lot 7e). Une ligne n'est jamais coupée, ni ses fusions. */
+  | { type: 'table'; columns: TableColumn[]; rows: TableCell[][] };
 
 export interface ReportModel {
   blocks: Block[];

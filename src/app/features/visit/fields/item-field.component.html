@@ -114,6 +114,7 @@
       }
       @case ('actions') {
         <app-actions-field [value]="actionRows()" [label]="it.label" [snippets]="it.snippets ?? []" [readonly]="readonly()"
+                           [defects]="it.role === 'recommendation' ? defects() : []"
                            (valueChange)="emit({ value: $event.rows }, $event.debounce)" />
       }
       @case ('photo') {

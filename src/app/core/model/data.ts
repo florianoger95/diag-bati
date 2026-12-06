@@ -37,8 +37,11 @@ export interface MeasureRow {
 export interface ActionRow {
   id: string;
   text: string;
+  /** Échéance de la mesure. */
   urgency: Urgency;
   detail?: string;
+  /** Préconisation rattachée à un désordre de la même fiche (lot 7e) : sa question et son observation. */
+  defect?: { itemId: string; obsId: string };
 }
 
 export type AnswerValue =

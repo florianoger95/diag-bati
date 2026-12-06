@@ -6,7 +6,7 @@ import { Photo, URGENCIES, URGENCY_LABELS, URGENCY_LEGEND, URGENCY_LEVEL, Urgenc
 import { ResolvedItem } from '../../core/model/template';
 import { formatAnswer } from '../../core/report/build-report';
 import { answerSummary, questionList, questionMarks } from '../../core/templates/question-list';
-import { isProbeRelated } from '../../core/templates/template-engine';
+import { instanceDefects, isProbeRelated } from '../../core/templates/template-engine';
 import { CabinetService } from '../../core/services/cabinet.service';
 import { MediaRequest, MediaSource } from '../../shared/photo-strip.component';
 import { IconComponent } from '../../shared/ui/icon.component';
@@ -76,6 +76,12 @@ export class InstancePage {
   readonly filterLabel = computed(() =>
     [this.store.onlyChanged() ? 'Modifiés' : '', this.store.onlyProbes() ? 'À sonder' : ''].filter(Boolean).join(', '));
   readonly hasChangedFilter = computed(() => (this.store.visit()?.revision ?? 0) > 0);
+  /** Désordres de la fiche, dans l'ordre des questions : les préconisations s'y rattachent (lot 7e). */
+  readonly defects = computed(() => {
+    const t = this.store.template();
+    const v = this.store.visit();
+    return t && v ? instanceDefects(t, v, [...this.store.answers().values()], this.instanceId()) : [];
+  });
   readonly hasProbes = computed(() => this.store.instanceAnswers(this.instanceId()).some(isProbeRelated));
   readonly visibleCount = computed(() => this.list().questions.filter((i) => this.matches(i)).length);
 

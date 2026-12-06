@@ -2,16 +2,24 @@
 // Repère : origine en haut à gauche, unités en points. La mesure du texte est injectée
 // (polices réelles dans l'app, mesure factice dans les tests).
 import { LegendEntry } from '../model/data';
-import { Block, ParagraphStyle, ReportPhoto, Run, TocEntry } from './report-model';
+import { Block, PAGE_FORMATS_MM, PageFormat, ParagraphStyle, ReportPhoto, Run, TableCell, TableColumn, TocEntry } from './report-model';
 
 export interface TextStyle {
   bold?: boolean;
   italic?: boolean;
 }
 
+export interface PageSize {
+  width: number;
+  height: number;
+}
+
 export interface LayoutOptions {
+  /** Format du rapport (bloc `pageFormat` « A4 »). */
   pageWidth: number;
   pageHeight: number;
+  /** Autres formats (points) ; à défaut, d'après leurs dimensions en millimètres. */
+  formats?: Partial<Record<PageFormat, PageSize>>;
   margins: { top: number; right: number; bottom: number; left: number };
   /** Hauteur réservée au logo de la page de garde (page 1). */
   headerHeight: number;
@@ -33,7 +41,7 @@ export type Op =
   | { op: 'image'; x: number; y: number; w: number; h: number; photoId: string; mode: 'photo' | 'plan' | 'logo' }
   | { op: 'rect'; x: number; y: number; w: number; h: number; fill?: string; stroke?: string };
 
-export type PageLayout = { kind: 'content'; ops: Op[] } | { kind: 'annex'; pages: 'all' | number[] };
+export type PageLayout = { kind: 'content'; ops: Op[]; width: number; height: number } | { kind: 'annex'; pages: 'all' | number[] };
 
 const LINE = 1.35;
 const GAP = 10;
@@ -49,17 +57,45 @@ class Layout {
   private ops: Op[] = [];
   private y = 0;
   private fresh = true;
+  /** Format de la page courante, et celui des pages suivantes (lot 7e). */
+  private size: PageSize;
+  private nextSize: PageSize;
+  /** Changement de format en attente : la prochaine écriture ouvre une nouvelle page. */
+  private pending = false;
   /** Haut de la zone de texte de la page courante (sous son logo). */
   top: number;
-  readonly bottom: number;
   readonly left: number;
-  readonly width: number;
 
   constructor(private readonly o: LayoutOptions) {
+    this.size = this.nextSize = { width: o.pageWidth, height: o.pageHeight };
     this.top = this.topOf(0);
-    this.bottom = o.pageHeight - o.margins.bottom;
     this.left = o.margins.left;
-    this.width = o.pageWidth - o.margins.left - o.margins.right;
+  }
+
+  get bottom(): number {
+    return this.size.height - this.o.margins.bottom;
+  }
+
+  get width(): number {
+    return this.size.width - this.o.margins.left - this.o.margins.right;
+  }
+
+  /**
+   * Format des pages suivantes : en haut d'une page encore vide, elle change de format ; sinon la prochaine écriture
+   * ouvre une page du nouveau format (pas de page blanche si rien ne suit).
+   */
+  setFormat(size: PageSize): void {
+    this.nextSize = size;
+    const last = this.pages.at(-1);
+    if (!last || last.kind !== 'content') return;
+    if (this.fresh) {
+      this.size = size;
+      last.width = size.width;
+      last.height = size.height;
+      this.pending = false;
+    } else {
+      this.pending = size.width !== this.size.width || size.height !== this.size.height;
+    }
   }
 
   private topOf(pageIndex: number): number {
@@ -82,7 +118,9 @@ class Layout {
   newPage(): void {
     const index = this.pages.filter((p) => p.kind === 'content').length;
     this.ops = [];
-    this.pages.push({ kind: 'content', ops: this.ops });
+    this.size = this.nextSize;
+    this.pending = false;
+    this.pages.push({ kind: 'content', ops: this.ops, width: this.size.width, height: this.size.height });
     this.top = this.topOf(index);
     this.y = this.top;
     this.fresh = true;
@@ -97,7 +135,7 @@ class Layout {
   }
 
   ensure(height: number): void {
-    if (!this.pages.length || this.pages.at(-1)!.kind !== 'content') this.newPage();
+    if (!this.pages.length || this.pages.at(-1)!.kind !== 'content' || this.pending) this.newPage();
     else if (height > this.remaining && !this.fresh) this.newPage();
   }
 
@@ -135,6 +173,18 @@ class Layout {
   }
 
   // ---- texte ----------------------------------------------------------------------
+
+  /** Pose des lignes à partir de `top`, sans saut de page ni déplacement du curseur (cellules de tableau). */
+  placeLines(lines: Segment[][], size: number, x: number, top: number): void {
+    lines.forEach((line, index) => {
+      let cx = x;
+      const baseline = top + index * size * LINE + size;
+      for (const s of line) {
+        this.push({ op: 'text', x: cx, y: baseline, text: s.text, size, bold: s.bold, italic: s.italic, underline: s.underline, color: s.color });
+        cx += this.o.measure(s.text, s, size);
+      }
+    });
+  }
 
   /** Découpe des segments en lignes de largeur max. */
   wrap(segments: Segment[], size: number, maxWidth: number): Segment[][] {
@@ -329,6 +379,110 @@ function layoutBox(l: Layout, title: string, paragraphs: Run[][], o: LayoutOptio
   l.setCursor(top + height + GAP);
 }
 
+/** Une ligne et ses sous-lignes : les cellules fusionnées (`rowSpan`) ne sont jamais coupées. */
+interface RowGroup {
+  /** Cellules de chaque sous-ligne, avec leur colonne et leur hauteur de fusion. */
+  rows: { cell: TableCell; col: number; span: number }[][];
+}
+
+/** Regroupe les lignes liées par une fusion et place chaque cellule dans sa colonne (convention HTML). */
+function rowGroups(rows: TableCell[][], columns: number): RowGroup[] {
+  const groups: RowGroup[] = [];
+  const busy = new Array<number>(columns).fill(0);
+  let current: RowGroup | null = null;
+  let until = 0;
+  rows.forEach((row, r) => {
+    if (!current || r >= until) {
+      current = { rows: [] };
+      groups.push(current);
+    }
+    const placed: RowGroup['rows'][number] = [];
+    let col = 0;
+    for (const cell of row) {
+      while (col < columns && busy[col] > 0) col++;
+      if (col >= columns) break;
+      const span = Math.max(1, Math.min(cell.rowSpan ?? 1, rows.length - r));
+      placed.push({ cell, col, span });
+      busy[col] = span;
+      until = Math.max(until, r + span);
+      col++;
+    }
+    current.rows.push(placed);
+    for (let c = 0; c < columns; c++) if (busy[c] > 0) busy[c]--;
+  });
+  return groups;
+}
+
+/**
+ * Tableau (lot 7e) : cadre fin, ligne d'en-tête grisée répétée en haut de chaque page ; un groupe de lignes fusionnées
+ * passe entier à la page suivante s'il ne tient pas. Une cellule fusionnée couvre la hauteur de ses sous-lignes.
+ */
+function layoutTable(l: Layout, block: Extract<Block, { type: 'table' }>, o: LayoutOptions): void {
+  const pad = 4;
+  const size = o.fontSize - 1;
+  const lh = size * LINE;
+  const total = block.columns.reduce((s, c) => s + c.width, 0) || 1;
+  const geometry = () => {
+    let x = l.left;
+    return block.columns.map((c: TableColumn) => {
+      const w = (c.width / total) * l.width;
+      const g = { x, w };
+      x += w;
+      return g;
+    });
+  };
+  const linesOf = (paragraphs: Run[][], w: number, base: Partial<Segment> = {}) =>
+    paragraphs.flatMap((p) => l.wrap(segments(p, base, o.colors), size, w - 2 * pad).filter((line) => line.length));
+  const heightOf = (lines: Segment[][]) => Math.max(1, lines.length) * lh + 2 * pad;
+
+  const drawHeader = () => {
+    const cols = geometry();
+    const cells = block.columns.map((c, i) => linesOf([[{ text: c.title }]], cols[i].w, { bold: true }));
+    const h = Math.max(...cells.map(heightOf));
+    const top = l.cursor();
+    cells.forEach((lines, i) => {
+      l.push({ op: 'rect', x: cols[i].x, y: top, w: cols[i].w, h, fill: '#E7E6E6', stroke: o.colors.text });
+      l.placeLines(lines, size, cols[i].x + pad, top + pad);
+    });
+    l.setCursor(top + h);
+  };
+
+  let headerPage = -1;
+  for (const group of rowGroups(block.rows, block.columns.length)) {
+    l.ensure(0);
+    const cols = geometry();
+    // hauteurs : chaque sous-ligne d'après ses cellules simples, puis le surplus d'une fusion sur sa dernière sous-ligne
+    const laid = group.rows.map((row) => row.map((p) => ({ ...p, lines: linesOf(p.cell.paragraphs, cols[p.col]?.w ?? 0) })));
+    const heights = laid.map((row) => Math.max(lh + 2 * pad, ...row.filter((p) => p.span === 1).map((p) => heightOf(p.lines))));
+    laid.forEach((row, r) => row.filter((p) => p.span > 1).forEach((p) => {
+      const covered = heights.slice(r, r + p.span).reduce((s, h) => s + h, 0);
+      const need = heightOf(p.lines);
+      if (need > covered) heights[r + p.span - 1] += need - covered;
+    }));
+    const height = heights.reduce((s, h) => s + h, 0);
+    const headerH = lh + 2 * pad;
+    const onNewPage = headerPage !== l.pages.length;
+    if (height + (onNewPage ? headerH : 0) > l.remaining && !l.atTop) l.newPage();
+    if (headerPage !== l.pages.length) {
+      drawHeader();
+      headerPage = l.pages.length;
+    }
+    const top = l.cursor();
+    let y = top;
+    laid.forEach((row, r) => {
+      for (const p of row) {
+        const col = cols[p.col];
+        const h = heights.slice(r, r + p.span).reduce((s, x) => s + x, 0);
+        l.push({ op: 'rect', x: col.x, y, w: col.w, h, stroke: o.colors.text });
+        l.placeLines(p.lines, size, col.x + pad, y + pad);
+      }
+      y += heights[r];
+    });
+    l.setCursor(top + height);
+  }
+  l.setCursor(l.cursor() + GAP);
+}
+
 /** Ligne du sommaire en attente de son numéro de page. */
 interface TocLine {
   ops: Op[];
@@ -390,6 +544,11 @@ function fillToc(lines: TocLine[], pages: Map<string, number>, l: Layout, o: Lay
   }
 }
 
+const pointsOf = (format: PageFormat): PageSize => ({
+  width: (PAGE_FORMATS_MM[format].width * 72) / 25.4,
+  height: (PAGE_FORMATS_MM[format].height * 72) / 25.4,
+});
+
 export function layoutReport(blocks: Block[], o: LayoutOptions): PageLayout[] {
   const l = new Layout(o);
   const tocLines: TocLine[] = [];
@@ -443,6 +602,12 @@ export function layoutReport(blocks: Block[], o: LayoutOptions): PageLayout[] {
         break;
       case 'toc':
         tocLines.push(...layoutToc(l, block, o));
+        break;
+      case 'pageFormat':
+        l.setFormat(block.format === 'A4' ? { width: o.pageWidth, height: o.pageHeight } : o.formats?.[block.format] ?? pointsOf(block.format));
+        break;
+      case 'table':
+        layoutTable(l, block, o);
         break;
     }
   });

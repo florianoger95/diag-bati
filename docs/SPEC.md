@@ -534,6 +534,7 @@ Ordre de grandeur : 120 photos ≈ 60 Mo par dossier.
 | 7b | Photos sous leur paragraphe, plans et vues d'ensemble en tête de fiche, synthèse de fiche en dernier, fenêtre de légende à chaque prise de vue, sommaire avec liste des plans | Rapport PDF et Word : sommaire paginé, photos sous leur paragraphe ; photo prise avec sa légende saisie |
 | 7c | Modèle 1.2.0 : préambule et documents sur l'année de construction dans les Conditions de visite, dates de visite supplémentaires, mise à la terre avec seuils, caméra thermique fusionnée avec les relevés de température · reprise automatique des dossiers en cours | Dossier en cours repris au démarrage ; impédance de 100 Ω signalée « supérieure au seuil » à la saisie et dans le rapport |
 | 7d | Modèle 1.3.0 : bibliothèque « Plans et photos de référence » non imprimée, plans de repérage copiés dans chaque fiche (zoom et recadrage), « Situer » sur un plan de la fiche, pastille petite · reprise proposée des dossiers en cours | Plan de niveau copié dans une pièce, recadré sur la pièce, photo située dessus ; rapport sans la bibliothèque |
+| 7e | Préconisations rattachées aux désordres de la fiche, synthèse des désordres en tableau A3 paysage (PDF et Word, 6 colonnes), sondages avant désordres dans l'écran Synthèse | Fiche avec deux désordres, dont un à deux préconisations : tableau A3 paysage à cellules fusionnées dans le PDF et dans Word, sondages de nouveau en A4 |
 
 ### 9.1 Lot 5b — détail
 
@@ -938,3 +939,33 @@ Tests écrits avant le code :
   - `migrations.spec` : copies des plans situés par fiche, étape à confirmer ;
   - `diag-repository` : copie d'une image (blob partagé), recadrage d'une copie sans toucher l'original ;
 - E2E `lot7d.spec` : copie depuis la bibliothèque, recadrage, « Situer » sur la copie avec une petite pastille, bibliothèque absente du rapport.
+
+#### Lot 7e — désordres et préconisations
+
+Remarques 9, 10 et 11, précisions de la relecture : échéance de la préconisation, colonne d'urgence en plus (6 colonnes), A3 paysage dans le PDF et dans Word. Pas de nouvelle version du modèle : le lien est une donnée facultative de la préconisation, les dossiers en cours le reçoivent sans reprise.
+
+- **Préconisations rattachées (9) :**
+  - une préconisation (`ActionRow`) peut désigner un désordre de sa fiche : `defect: { itemId, obsId }` (la question et l'observation qui portent le désordre) ;
+  - dans la synthèse de la fiche, la rubrique « Préconisations » liste d'abord les désordres de la fiche, **dans l'ordre des questions** (puis des observations) : question, observation, urgence ;
+  - sous chaque désordre, ses préconisations (texte, échéance) et « + Préconisation », qui en ajoute une rattachée ; son échéance part de l'urgence du désordre ;
+  - puis « Autres préconisations » : les préconisations libres, les phrases types et « + Ajouter » comme aujourd'hui ;
+  - une préconisation dont le désordre a disparu (désordre retiré, observation supprimée) redevient libre, sans perte de texte ;
+  - sans désordre dans la fiche, la rubrique est inchangée ; les mesures de sécurité et d'entretien ne sont pas concernées ;
+  - le récapitulatif des travaux et les préconisations imprimées dans la fiche sont inchangés.
+- **Synthèse des désordres en tableau (10) :**
+  - le chapitre « SYNTHÈSE DES DÉSORDRES » est imprimé sur des pages **A3 paysage** (bloc `pageFormat`), dans le PDF et dans Word ; le chapitre suivant reprend en A4 portrait, sur une nouvelle page ;
+  - tableau à 6 colonnes : **N°** · **Localisation et dénomination** (fiche en gras, puis question) · **Observation** · **Urgence** (du désordre) · **Préconisation** · **Échéance** (de la préconisation) ;
+  - une ligne par désordre, triées par urgence puis dans l'ordre de la visite (comme avant), numérotées 1…n ;
+  - un désordre à plusieurs préconisations occupe plusieurs sous-lignes ; ses quatre premières cellules sont fusionnées verticalement ; un désordre sans préconisation garde ses deux dernières cellules vides ;
+  - la ligne d'en-tête est répétée en haut de chaque page ; un désordre n'est pas coupé entre deux pages ;
+  - les astérisques du lexique s'appliquent aux observations et aux préconisations ;
+  - sans désordre : « Aucun désordre relevé. », toujours en A4.
+- **Écran Synthèse et clôture (11) :** la rubrique « Sondages à réaliser » passe avant « Désordres » ; la rubrique ouverte par défaut reste « Désordres ». L'ordre du rapport (désordres → sondages → travaux, remarque 21) ne change pas.
+
+Tests écrits avant le code :
+- unitaires :
+  - `template-engine.spec` : désordres d'une fiche dans l'ordre des questions ; préconisations rattachées à chaque désordre, orphelines rendues libres ;
+  - `build-report.spec` : chapitre en A3 paysage puis retour en A4, tableau à 6 colonnes, cellules fusionnées, numéros, échéance de la préconisation ;
+  - `layout-pdf.spec` : taille de chaque page, en-tête répété, désordre gardé sur une page, retour en A4 sur une nouvelle page ;
+  - `render-docx.spec` : deuxième section en A3 paysage, fusion verticale (`vMerge`), retour en A4 ;
+- E2E `lot7e.spec` : « + Préconisation » sous un désordre de la fiche, préconisation libre, rubriques de la Synthèse (sondages avant désordres), tableau dans le PDF (page A3 paysage) et dans Word.

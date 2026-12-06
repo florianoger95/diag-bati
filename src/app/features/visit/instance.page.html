@@ -123,7 +123,7 @@
       @if (isSynthesis()) {
         <h2 class="detail-title">Synthèse de la fiche</h2>
         @for (item of list().footer; track item.id) {
-          <app-item-field [item]="item" [state]="state(item)" [readonly]="store.readOnly()" (changed)="onChange(item, $event)"
+          <app-item-field [item]="item" [state]="state(item)" [readonly]="store.readOnly()" (changed)="onChange(item, $event)" [defects]="defects()"
                           [withPhotos]="true" [photos]="store.photoViews(inst.id, item.id)" [lexicon]="lexicon()"
                           [revised]="store.isChangedHere(state(item))" [original]="original(item)"
                           (revert)="store.revertAnswer(inst.id, item.id)"

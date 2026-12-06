@@ -7,6 +7,9 @@ import {
   collectActions,
   collectDefects,
   collectProbes,
+  defectsWithActions,
+  instanceDefects,
+  linkActions,
   instanceProgress,
   isProbeRelated,
   observationsOf,
@@ -289,6 +292,52 @@ describe('progression, obligatoires, désordres, actions', () => {
   it('collecte les actions par rôle en ignorant les lignes vides', () => {
     expect(collectActions(resolved, visit, answers, 'recommendation').map((a) => a.text)).toEqual(['Démousser']);
     expect(collectActions(resolved, visit, answers).map((a) => a.text)).toEqual(['Étayer', 'Démousser']);
+  });
+
+  describe('préconisations rattachées aux désordres (lot 7e, remarques 9 et 10)', () => {
+    const etat = answer('bat-a', 'couv-etat', {
+      value: 'mauvais', observation: 'Tuiles poreuses', defect: { urgency: 'short' },
+      extra: [{ id: 'o2', text: 'Rive : lattis pourri', defect: { urgency: 'immediate' } }, { id: 'o3', text: 'Noue' }],
+    });
+    const type = answer('bat-a', 'couv-type', { value: '2-pans', observation: 'Pan nord affaissé', defect: { urgency: 'monitor' } });
+    const recos = answer('bat-a', 'preconisations', { value: [
+      { id: 'r1', text: 'Remplacer le lattis', urgency: 'immediate', defect: { itemId: 'couv-etat', obsId: 'o2' } },
+      { id: 'r2', text: 'Démousser', urgency: 'medium' },
+      { id: 'r3', text: 'Reprendre la rive', urgency: 'short', defect: { itemId: 'couv-etat', obsId: 'o2' } },
+      // observation sans désordre : la préconisation redevient libre
+      { id: 'r4', text: 'Dégager la noue', urgency: 'short', defect: { itemId: 'couv-etat', obsId: 'o3' } },
+      { id: 'r5', text: 'Hydrofuger', urgency: 'medium', defect: { itemId: 'couv-etat', obsId: 'main' } },
+      { id: 'r6', text: '  ', urgency: 'medium', defect: { itemId: 'couv-etat', obsId: 'main' } },
+    ] });
+    const list = [etat, type, recos, answer('nord', 'fac-pente', { value: 4, defect: { urgency: 'immediate' } })];
+
+    it('désordres d’une fiche dans l’ordre des questions, puis des observations', () => {
+      expect(instanceDefects(resolved, visit, list, 'bat-a').map((d) => [d.itemId, d.obsId, d.urgency])).toEqual([
+        ['couv-type', 'main', 'monitor'],
+        ['couv-etat', 'main', 'short'],
+        ['couv-etat', 'o2', 'immediate'],
+      ]);
+      expect(instanceDefects(resolved, visit, list, 'nord').map((d) => d.itemId)).toEqual(['fac-pente']);
+    });
+
+    it('range chaque préconisation sous son désordre ; les autres sont libres, dans leur ordre', () => {
+      const { linked, free } = linkActions(instanceDefects(resolved, visit, list, 'bat-a'), recos.value as never);
+      expect(linked.map((g) => [g.defect.obsId, g.rows.map((r) => r.id)])).toEqual([
+        ['main', []],
+        ['main', ['r5', 'r6']],
+        ['o2', ['r1', 'r3']],
+      ]);
+      expect(free.map((r) => r.id)).toEqual(['r2', 'r4']);
+    });
+
+    it('synthèse : chaque désordre, trié par urgence, avec ses préconisations non vides', () => {
+      expect(defectsWithActions(resolved, visit, list).map((x) => [x.defect.instanceId, x.defect.obsId, x.actions.map((a) => a.text)])).toEqual([
+        ['bat-a', 'o2', ['Remplacer le lattis', 'Reprendre la rive']],
+        ['nord', 'main', []],
+        ['bat-a', 'main', ['Hydrofuger']],
+        ['bat-a', 'main', []],
+      ]);
+    });
   });
 
   it('isOutOfRange signale une valeur hors bornes', () => {

@@ -87,14 +87,14 @@ export class SynthesePage {
     const safety = this.safety().length;
     const works = this.worksCount();
     const missing = this.missing().length;
-    const list: Rubric[] = [
-      { id: 'desordres', title: 'Désordres', summary: defects ? `${defects} · ${parts}` : 'Aucun', empty: !defects },
-    ];
+    const list: Rubric[] = [];
+    // sondages avant les désordres (lot 7e, remarque 11) ; la rubrique ouverte par défaut reste « Désordres »
     if (probes.length) {
       list.push({ id: 'sondages', title: 'Sondages à réaliser',
         summary: `${this.probesLeft()}${done ? ` · ${done} levé${done > 1 ? 's' : ''}` : ''}` });
     }
     list.push(
+      { id: 'desordres', title: 'Désordres', summary: defects ? `${defects} · ${parts}` : 'Aucun', empty: !defects },
       { id: 'securite', title: 'Mesures de sécurité à court terme', summary: safety ? String(safety) : 'Aucune', empty: !safety },
       { id: 'travaux', title: 'Travaux et échéances', summary: works ? `${works} préconisation${works > 1 ? 's' : ''}` : 'Aucune préconisation', empty: !works },
     );

@@ -185,11 +185,12 @@ export interface DefectRef extends ItemRef {
   obsId: string;
 }
 
-/** Désordres : un par observation qui en porte un. */
-export function collectDefects(template: ResolvedTemplate, visit: Visit, answers: Answer[]): DefectRef[] {
+/** Désordres dans l'ordre de la visite (fiches, questions, observations), d'une seule fiche si `instanceId`. */
+function defectsInOrder(template: ResolvedTemplate, visit: Visit, answers: Answer[], instanceId?: string): DefectRef[] {
   const index = indexAnswers(answers);
   const defects: DefectRef[] = [];
   for (const instance of sortedInstances(visit, template)) {
+    if (instanceId !== undefined && instance.id !== instanceId) continue;
     for (const item of sectionItems(template, instance.sectionId)) {
       for (const o of observationsOf(index.get(answerKey(instance.id, item.id)))) {
         if (!o.defect) continue;
@@ -200,8 +201,51 @@ export function collectDefects(template: ResolvedTemplate, visit: Visit, answers
       }
     }
   }
+  return defects;
+}
+
+/** Désordres : un par observation qui en porte un. */
+export function collectDefects(template: ResolvedTemplate, visit: Visit, answers: Answer[]): DefectRef[] {
   // tri stable : par urgence, puis ordre de la visite
-  return defects.sort((a, b) => urgencyRank(a.urgency) - urgencyRank(b.urgency));
+  return defectsInOrder(template, visit, answers).sort((a, b) => urgencyRank(a.urgency) - urgencyRank(b.urgency));
+}
+
+/** Désordres d'une fiche, dans l'ordre des questions puis des observations (lot 7e, remarque 9). */
+export function instanceDefects(template: ResolvedTemplate, visit: Visit, answers: Answer[], instanceId: string): DefectRef[] {
+  return defectsInOrder(template, visit, answers, instanceId);
+}
+
+const defectKey = (itemId: string, obsId: string) => `${itemId}|${obsId}`;
+
+/**
+ * Range les préconisations d'une fiche sous ses désordres (lot 7e) : un groupe par désordre, dans l'ordre donné ;
+ * les autres, et celles dont le désordre a disparu, sont libres. Chaque ligne garde sa place dans la liste.
+ */
+export function linkActions<R extends ActionRow>(defects: DefectRef[], rows: R[]): { linked: { defect: DefectRef; rows: R[] }[]; free: R[] } {
+  const groups = new Map(defects.map((d) => [defectKey(d.itemId, d.obsId), { defect: d, rows: [] as R[] }]));
+  const free: R[] = [];
+  for (const row of rows) {
+    const group = row.defect ? groups.get(defectKey(row.defect.itemId, row.defect.obsId)) : undefined;
+    if (group) group.rows.push(row);
+    else free.push(row);
+  }
+  return { linked: [...groups.values()], free };
+}
+
+/** Synthèse des désordres (lot 7e, remarque 10) : chaque désordre, trié par urgence, avec ses préconisations non vides. */
+export function defectsWithActions(template: ResolvedTemplate, visit: Visit, answers: Answer[]): { defect: DefectRef; actions: ActionRow[] }[] {
+  const recommendations = collectActions(template, visit, answers, 'recommendation');
+  // ordre de saisie des préconisations (collectActions les trie par échéance)
+  const order = new Map<string, number>();
+  for (const a of answers) {
+    if (Array.isArray(a.value)) (a.value as ActionRow[]).forEach((r, i) => order.set(`${a.instanceId}|${a.itemId}|${r.id}`, i));
+  }
+  return collectDefects(template, visit, answers).map((defect) => ({
+    defect,
+    actions: recommendations
+      .filter((a) => a.instanceId === defect.instanceId && a.defect?.itemId === defect.itemId && a.defect.obsId === defect.obsId)
+      .sort((a, b) => (order.get(`${a.instanceId}|${a.itemId}|${a.id}`) ?? 0) - (order.get(`${b.instanceId}|${b.itemId}|${b.id}`) ?? 0)),
+  }));
 }
 
 type ProbeSource = Pick<Answer, 'observation' | 'defect' | 'probe' | 'extra' | 'inherited'>;

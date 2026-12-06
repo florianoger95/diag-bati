@@ -164,7 +164,8 @@ export async function renderPdf(model: ReportModel, config: ReportConfig, assets
       for (const copied of await doc.copyPages(annexDoc, indices)) logoOn.push(doc.addPage(copied));
       continue;
     }
-    const page = doc.addPage([A4.width, A4.height]);
+    // A4 portrait, ou A3 paysage pour la synthèse des désordres (lot 7e)
+    const page = doc.addPage([layout.width, layout.height]);
     const H = page.getHeight();
     for (const op of layout.ops) {
       switch (op.op) {

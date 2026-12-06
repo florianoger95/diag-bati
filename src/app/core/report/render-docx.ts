@@ -14,6 +14,7 @@ import {
   Packer,
   PageBreak,
   PageNumber,
+  PageOrientation,
   PageReference,
   Paragraph,
   ParagraphChild,
@@ -21,12 +22,13 @@ import {
   TabStopType,
   Table,
   TableCell,
+  TableLayoutType,
   TableRow,
   TextRun,
   UnderlineType,
   WidthType,
 } from 'docx';
-import { Block, ParagraphStyle, ReportConfig, ReportModel, ReportPhoto, Run, TocEntry } from './report-model';
+import { Block, PAGE_FORMATS_MM, PageFormat, ParagraphStyle, ReportConfig, ReportModel, ReportPhoto, Run, TocEntry } from './report-model';
 
 export interface RasterImage {
   bytes: Uint8Array;
@@ -53,6 +55,8 @@ const TWIP_PER_MM = 56.7;
 /** Largeur utile en pixels (96 dpi) pour une page A4. */
 const contentPx = (config: ReportConfig) => ((210 - config.page.marginsMm[1] - config.page.marginsMm[3]) / 25.4) * 96;
 
+/** Millimètres → vingtièmes de point (dimensions de page exactes : A4 = 11906 × 16838). */
+const twips = (mm: number) => Math.round((mm / 25.4) * 1440);
 const hex = (c: string) => c.replace('#', '').toUpperCase();
 const NO_BORDER = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' };
 const NO_BORDERS = { top: NO_BORDER, bottom: NO_BORDER, left: NO_BORDER, right: NO_BORDER };
@@ -125,7 +129,9 @@ function image(raster: RasterImage, maxWidth: number, maxHeight: number): ImageR
 export async function renderDocx(model: ReportModel, config: ReportConfig, assets: DocxAssets): Promise<Blob> {
   const width = contentPx(config);
   const pageHeightPx = ((297 - config.page.marginsMm[0] - config.page.marginsMm[2]) / 25.4) * 96;
-  const children: (Paragraph | Table)[] = [];
+  // une section Word par format de page (lot 7e : synthèse des désordres en A3 paysage)
+  const sections: { format: PageFormat; children: (Paragraph | Table)[] }[] = [{ format: config.page.size, children: [] }];
+  let children = sections[0].children;
   const total = model.blocks.reduce((n, b) => n + (b.type === 'photos' ? b.photos.length : b.type === 'plan' ? 1 : 0), 0);
   let done = 0;
   const load = async (id: string) => {
@@ -160,9 +166,47 @@ export async function renderDocx(model: ReportModel, config: ReportConfig, asset
       case 'heading':
         children.push(new Paragraph({
           style: STYLE_IDS[`h${block.level}`], children: anchored(block.anchor, runs(block.runs, config)),
-          alignment: align(block.align), pageBreakBefore: block.pageBreakBefore,
+          // en tête d'une nouvelle section, le saut de section suffit
+          alignment: align(block.align), pageBreakBefore: block.pageBreakBefore && !(sections.length > 1 && !children.length) ? true : undefined,
         }));
         break;
+      case 'pageFormat':
+        if (!children.length) sections.at(-1)!.format = block.format;
+        else if (block.format !== sections.at(-1)!.format) {
+          sections.push({ format: block.format, children: [] });
+          children = sections.at(-1)!.children;
+        }
+        break;
+      case 'table': {
+        const mm = PAGE_FORMATS_MM[sections.at(-1)!.format];
+        const inner = twips(mm.width - config.page.marginsMm[1] - config.page.marginsMm[3]);
+        const sum = block.columns.reduce((s, c) => s + c.width, 0) || 1;
+        const columnWidths = block.columns.map((c) => Math.floor((c.width / sum) * inner));
+        const line = { style: BorderStyle.SINGLE, size: 4, color: hex(config.colors.text) };
+        const borders = { top: line, bottom: line, left: line, right: line };
+        const cell = (paragraphs: Run[][], options: { rowSpan?: number; header?: boolean; keepNext?: boolean }) => new TableCell({
+          borders, rowSpan: options.rowSpan, margins: { top: 60, bottom: 60, left: 80, right: 80 },
+          ...(options.header ? { shading: { fill: 'E7E6E6' } } : {}),
+          children: (paragraphs.length ? paragraphs : [[]]).map((p) => new Paragraph({
+            style: 'Corps', spacing: { after: 0 }, keepNext: options.keepNext, children: runs(p, config),
+          })),
+        });
+        // en-tête répété sur chaque page ; une ligne et ses sous-lignes fusionnées restent ensemble
+        const rows = [new TableRow({
+          tableHeader: true, cantSplit: true,
+          children: block.columns.map((c) => cell([[{ text: c.title, bold: true }]], { header: true })),
+        })];
+        let until = 0;
+        block.rows.forEach((row, r) => {
+          for (const c of row) until = Math.max(until, r + (c.rowSpan ?? 1));
+          const keepNext = r + 1 < until;
+          rows.push(new TableRow({ cantSplit: true, children: row.map((c) => cell(c.paragraphs, { rowSpan: c.rowSpan, keepNext })) }));
+        });
+        children.push(new Table({
+          rows, columnWidths, layout: TableLayoutType.FIXED, width: { size: columnWidths.reduce((s, w) => s + w, 0), type: WidthType.DXA },
+        }));
+        break;
+      }
       case 'paragraph':
         children.push(new Paragraph({
           // une puce porte déjà le style « ListParagraph » : pas de second style (Word refuserait le fichier)
@@ -263,18 +307,32 @@ export async function renderDocx(model: ReportModel, config: ReportConfig, asset
     })],
   });
 
+  const size = (format: PageFormat) => {
+    const mm = PAGE_FORMATS_MM[format];
+    const landscape = mm.width > mm.height;
+    // docx attend le petit côté en largeur et pivote la page en paysage
+    return {
+      width: twips(Math.min(mm.width, mm.height)), height: twips(Math.max(mm.width, mm.height)),
+      orientation: landscape ? PageOrientation.LANDSCAPE : PageOrientation.PORTRAIT,
+    };
+  };
+  // une section vide en fin de rapport (changement de format sans contenu) serait une page blanche
+  const used = sections.filter((s, i) => i === 0 || s.children.length);
   const doc = new Document({
     creator: 'Diag bâti',
     // numéros de page du sommaire (champs PAGEREF) : Word propose de les calculer à l'ouverture
     features: { updateFields: model.blocks.some((b) => b.type === 'toc') },
     title: model.fileBaseName,
     styles: styles(config),
-    sections: [{
-      properties: { page: { margin: { top, right, bottom, left } }, titlePage: !!headers },
-      headers,
-      footers: { default: footer },
-      children,
-    }],
+    // les sections suivantes reprennent en-têtes (petit logo) et pied de page de la première
+    sections: used.map((s, i) => i === 0
+      ? {
+        properties: { page: { size: size(s.format), margin: { top, right, bottom, left } }, titlePage: !!headers },
+        headers,
+        footers: { default: footer },
+        children: s.children,
+      }
+      : { properties: { page: { size: size(s.format), margin: { top, right, bottom, left } } }, children: s.children }),
   });
   return Packer.toBlob(doc);
 }

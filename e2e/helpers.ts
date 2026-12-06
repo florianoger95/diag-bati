@@ -1,6 +1,20 @@
 import { expect, Locator, Page } from '@playwright/test';
 import JSZip from 'jszip';
 
+/** Fichier généré (URL blob:) de la page Rapport, récupéré côté Node. */
+export async function reportFile(page: Page, format: 'pdf' | 'docx'): Promise<Buffer> {
+  const card = page.getByRole('region', { name: `Rapport ${format}` });
+  await expect(card).toBeVisible({ timeout: 60_000 });
+  const href = await card.getByRole('link', { name: 'Ouvrir' }).getAttribute('href');
+  const base64 = await page.evaluate(async (url) => {
+    const bytes = new Uint8Array(await (await fetch(url!)).arrayBuffer());
+    let s = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    return btoa(s);
+  }, href);
+  return Buffer.from(base64, 'base64');
+}
+
 /** Génère le rapport Word depuis la page Rapport et renvoie son `document.xml`. */
 export async function docxXml(page: Page): Promise<string> {
   await page.getByRole('button', { name: 'Générer le Word (.docx)' }).click();

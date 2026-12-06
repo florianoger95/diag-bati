@@ -17,7 +17,7 @@ import {
 } from '../../../core/model/data';
 import { ResolvedItem } from '../../../core/model/template';
 import { CompiledLexicon, findTerms, toggleExclusion } from '../../../core/report/lexicon';
-import { interpretation, isOutOfRange } from '../../../core/templates/template-engine';
+import { DefectRef, interpretation, isOutOfRange } from '../../../core/templates/template-engine';
 import { AutoGrowDirective } from '../../../shared/auto-grow.directive';
 import { NumberInputComponent } from '../../../shared/number-input.component';
 import { MediaRequest, PhotoStripComponent, PhotoView } from '../../../shared/photo-strip.component';
@@ -66,6 +66,8 @@ export class ItemFieldComponent {
   readonly readonly = input(false);
   /** Désordre et observation : désactivés pour les champs d'en-tête. */
   readonly allowDefect = input(true);
+  /** Désordres de la fiche (préconisations rattachées, lot 7e). */
+  readonly defects = input<DefectRef[]>([]);
   /** Photos rattachées à l'item (affichées seulement si withPhotos). */
   readonly photos = input<PhotoView[]>([]);
   readonly withPhotos = input(false);

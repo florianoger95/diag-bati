@@ -2,11 +2,11 @@
 import { legendColors } from '../annotation/shapes';
 import { ActionRow, Answer, MeasureRow, OTHER_VALUE, Photo, Project, URGENCIES, URGENCY_DEFINITIONS, URGENCY_LABELS, Urgency, Visit } from '../model/data';
 import { Band, ResolvedItem, ResolvedSection, ResolvedTemplate } from '../model/template';
-import { answerKey, collectActions, collectDefects, collectProbes, hasValue, interpretation, isRevised } from '../templates/template-engine';
+import { answerKey, collectActions, collectProbes, defectsWithActions, hasValue, interpretation, isRevised } from '../templates/template-engine';
 import { applyLexicon, CompiledLexicon, LexiconState, stripExclusions } from './lexicon';
 import { findMasterPlan, photoNumbers } from './photo-numbers';
 import { diffWords } from './text-diff';
-import { Block, FirmInfo, ReportConfig, ReportModel, ReportPhoto, Run, text, TocEntry } from './report-model';
+import { Block, FirmInfo, ReportConfig, ReportModel, ReportPhoto, Run, TableCell, TableColumn, text, TocEntry } from './report-model';
 
 export interface ReportInput {
   project: Project;
@@ -408,27 +408,50 @@ function conclusion(b: Builder): void {
   }
 }
 
+/** Colonnes de la synthèse des désordres (lot 7e, remarque 10 et relecture : 6 colonnes). */
+const DEFECT_COLUMNS: TableColumn[] = [
+  { title: 'N°', width: 0.05 },
+  { title: 'Localisation et dénomination', width: 0.19 },
+  { title: 'Observation', width: 0.29 },
+  { title: 'Urgence', width: 0.09 },
+  { title: 'Préconisation', width: 0.28 },
+  { title: 'Échéance', width: 0.1 },
+];
+
+/**
+ * Synthèse des désordres (lot 7e) : tableau en A3 paysage, une ligne par désordre triée par urgence, ses préconisations
+ * en sous-lignes (les quatre premières cellules fusionnées). Définitions des urgences dans l'encadré « Légende » ;
+ * pas de n° de photos (lot 7a, remarques 14 et 20).
+ */
 function defects(b: Builder): void {
   const { template, visit, answers, config } = b.input;
-  b.heading(1, config.headings.defects, { pageBreakBefore: true });
-  const list = collectDefects(template, visit, answers);
+  const list = defectsWithActions(template, visit, answers);
   if (!list.length) {
+    b.heading(1, config.headings.defects, { pageBreakBefore: true });
     b.paragraph([text('Aucun désordre relevé.', { italic: true })]);
     return;
   }
-  // définitions des urgences : dans l'encadré « Légende » ; pas de n° de photos (lot 7a, remarques 14 et 20)
-  for (const u of URGENCIES) {
-    const group = list.filter((d) => d.urgency === u);
-    if (!group.length) continue;
-    b.heading(3, URGENCY_LABELS[u]);
-    for (const d of group) {
-      const obs = d.observation.trim();
-      b.paragraph([
-        text(`${d.instanceLabel} — ${d.itemLabel}`, { bold: true }),
-        text(obs ? ` : ${b.lex(obs)}` : ''),
-      ], { bullet: true });
-    }
-  }
+  const cell = (...paragraphs: Run[][]): TableCell => ({ paragraphs });
+  const rows: TableCell[][] = [];
+  list.forEach(({ defect: d, actions }, i) => {
+    const span = Math.max(1, actions.length);
+    const obs = d.observation.trim();
+    const head: TableCell[] = [
+      cell([text(String(i + 1))]),
+      cell([text(d.instanceLabel, { bold: true })], [text(d.itemLabel)]),
+      obs ? cell([text(b.lex(obs))]) : cell(),
+      cell([text(URGENCY_LABELS[d.urgency], { bold: true })]),
+    ].map((c) => (span > 1 ? { ...c, rowSpan: span } : c));
+    const action = (a: ActionRow | undefined): TableCell[] => (a
+      ? [cell([text(b.lex(a.text.trim()))]), cell([text(URGENCY_LABELS[a.urgency])])]
+      : [cell(), cell()]);
+    rows.push([...head, ...action(actions[0])]);
+    for (const a of actions.slice(1)) rows.push(action(a));
+  });
+  b.blocks.push({ type: 'pageFormat', format: 'A3-landscape' });
+  b.heading(1, config.headings.defects, { pageBreakBefore: true });
+  b.blocks.push({ type: 'table', columns: DEFECT_COLUMNS, rows });
+  b.blocks.push({ type: 'pageFormat', format: config.page.size });
 }
 
 /** Récapitulatif des sondages à réaliser : repères « À sonder » encore posés. Omis s'il n'y en a pas. */

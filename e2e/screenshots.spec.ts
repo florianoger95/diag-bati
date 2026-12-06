@@ -97,6 +97,13 @@ test('rapport d’exemple (PDF et Word) pour relecture', async ({ page }) => {
   await gouttieres.getByRole('textbox').fill('Les gouttières zinc, repiquées sur du PVC, sont en bon état. Pas de trace de fuite.');
   await (await openItem(page, 'commentaires')).locator('textarea').fill('Le chéneau entre les 2 bâtiments est encombré : nettoyage et surveillance lors des prochaines pluies.');
   const preco = page.locator('#item-preconisations');
+  // préconisations rattachées au désordre (lot 7e)
+  const defect = preco.getByRole('group', { name: /^Désordre : / }).first();
+  await defect.getByRole('button', { name: '+ Préconisation' }).click();
+  await defect.getByRole('textbox').last().fill('Couper la végétation et traiter les abouts de pannes et de chevrons');
+  await defect.getByRole('button', { name: '+ Préconisation' }).click();
+  await defect.getByRole('textbox').last().fill('Reprendre le lambris déformé en sous-face');
+  await defect.getByRole('group', { name: /^Échéance/ }).last().getByRole('button', { name: 'Moyen terme' }).click();
   await preco.getByRole('button', { name: '+ Ajouter' }).click();
   await preco.getByRole('textbox').last().fill('Démousser la couverture du bâtiment B et le solin de la souche');
   await preco.getByRole('button', { name: '+ Ajouter' }).click();
@@ -109,6 +116,7 @@ test('rapport d’exemple (PDF et Word) pour relecture', async ({ page }) => {
   const appuis = await openItem(page, 'fac-appuis');
   await appuis.getByRole('button', { name: 'Mauvais' }).click();
   await appuis.getByRole('textbox').fill('Absence de rejingots et de larmiers, pente de 4 % pour l’appui du RDC. Présence d’épaufrures, les fers sont à nu.');
+  await setDefect(page, 'Immédiat');
   await (await openItem(page, 'fac-appuis-pente')).getByRole('textbox').fill('4');
   const temoins = await openItem(page, 'fac-humidite-releves');
   const inputs = temoins.getByRole('textbox');

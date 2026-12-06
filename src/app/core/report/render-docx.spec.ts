@@ -122,6 +122,37 @@ describe('renderDocx', () => {
     expect(withImage.length).toBe(1);
   });
 
+  it('synthèse des désordres : section A3 paysage, tableau à en-tête répété et cellules fusionnées, puis retour en A4 (lot 7e)', async () => {
+    const cell = (t: string, rowSpan?: number) => ({ paragraphs: [[{ text: t }]], ...(rowSpan ? { rowSpan } : {}) });
+    const withTable: ReportModel = { ...model, blocks: [
+      { type: 'paragraph', runs: [{ text: 'avant' }] },
+      { type: 'pageFormat', format: 'A3-landscape' },
+      { type: 'heading', level: 1, runs: [{ text: 'SYNTHÈSE DES DÉSORDRES' }], pageBreakBefore: true },
+      { type: 'table', columns: ['N°', 'Lieu', 'Obs', 'Urg', 'Préco', 'Éch'].map((title) => ({ title, width: 1 / 6 })), rows: [
+        [cell('1', 2), cell('Bâtiment A', 2), cell('Rive', 2), cell('Immédiat', 2), cell('Remplacer le lattis'), cell('Immédiat')],
+        [cell('Reprendre la rive'), cell('Court terme')],
+      ] },
+      { type: 'pageFormat', format: 'A4' },
+      { type: 'heading', level: 1, runs: [{ text: 'SONDAGES' }] },
+    ] };
+    const zip = await unzip(await renderDocx(withTable, config, assets()));
+    const doc = await zip.file('word/document.xml')!.async('string');
+    const sections = [...doc.matchAll(/<w:sectPr[\s\S]*?<\/w:sectPr>/g)].map((m) => m[0]);
+    expect(sections.length).toBe(3);
+    const size = (s: string) => /<w:pgSz ([^>]*)\/>/.exec(s)![1];
+    // A4 portrait, A3 paysage (420 × 297 mm), A4 portrait
+    expect(size(sections[0])).toMatch(/w:w="11906"[^>]*w:h="16838"/);
+    expect(size(sections[1])).toMatch(/w:w="23811"[^>]*w:h="16838"[^>]*w:orient="landscape"/);
+    expect(size(sections[2])).toMatch(/w:w="11906"[^>]*w:h="16838"/);
+    expect(doc).toContain('Reprendre la rive');
+    expect(doc).toMatch(/<w:tblHeader\/>/);
+    expect(doc).toMatch(/<w:vMerge w:val="restart"\/>/);
+    expect((doc.match(/<w:vMerge\/>|<w:vMerge w:val="continue"\/>/g) ?? []).length).toBe(4);
+    // le titre suit un saut de section : pas de saut de page en plus
+    const heading = /<w:p>(?:(?!<\/w:p>)[\s\S])*SYNTHÈSE DES DÉSORDRES/.exec(doc)![0];
+    expect(heading).not.toContain('pageBreakBefore');
+  });
+
   it('encadré « Légende » en tableau d’une cellule bordée ; espace avant les titres de sous-chapitre', async () => {
     const boxed: ReportModel = { ...model, blocks: [{ type: 'box', title: 'Légende', paragraphs: [[{ text: 'Immédiat', bold: true }, { text: ' : action dans les prochaines semaines' }]] }] };
     const zip = await unzip(await renderDocx(boxed, config, assets()));

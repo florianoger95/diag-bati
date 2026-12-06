@@ -86,6 +86,10 @@ function input(partial: Partial<ReportInput> = {}): ReportInput {
 
 const plain = (b: Block) => ('runs' in b ? b.runs.map((r) => r.text).join('') : '');
 const texts = (blocks: Block[]) => blocks.map(plain).filter(Boolean);
+type TableBlock = Extract<Block, { type: 'table' }>;
+const tableOf = (blocks: Block[]) => blocks.find((b): b is TableBlock => b.type === 'table');
+/** Texte de chaque cellule (paragraphes séparés par « / »), ligne par ligne. */
+const cells = (t: TableBlock) => t.rows.map((row) => row.map((c) => c.paragraphs.map((p) => p.map((r) => r.text).join('')).join(' / ')));
 
 describe('formatAnswer', () => {
   it('met en forme chaque type de réponse', () => {
@@ -300,9 +304,8 @@ describe('buildReport', () => {
   });
 
   it('synthétise les désordres et les travaux par échéance, sécurité en premier', () => {
-    const iDefects = all.indexOf('SYNTHÈSE DES DÉSORDRES');
-    expect(all[iDefects + 1]).toBe('Court terme');
-    expect(all[iDefects + 2]).toBe('Bâtiment A — État des tuiles : Tuiles poreuses sous les chevrons*'); // sans n° de photos (remarque 20)
+    // tableau (lot 7e) : sans n° de photos (remarque 20), préconisation non rattachée absente
+    expect(cells(tableOf(model.blocks)!)).toEqual([['1', 'Bâtiment A / État des tuiles', 'Tuiles poreuses sous les chevrons*', 'Court terme', '', '']]);
     const iWorks = all.indexOf('RÉCAPITULATIF DES TRAVAUX ET ÉCHÉANCES');
     expect(all.slice(iWorks + 1, iWorks + 7)).toEqual([
       'Mesures de sécurité à court terme', 'Surveiller la marquise (immédiat) — Bâtiment A',
@@ -311,6 +314,55 @@ describe('buildReport', () => {
     ]);
     const none = buildReport(input({ answers: [] }));
     expect(texts(none.blocks)).toContain('Aucun désordre relevé.');
+    // sans désordre : ni tableau ni changement de format
+    expect(none.blocks.some((b) => b.type === 'table' || b.type === 'pageFormat')).toBe(false);
+  });
+
+  describe('synthèse des désordres en tableau A3 paysage (lot 7e, remarque 10)', () => {
+    const linked = [
+      ...answers.filter((a) => !(a.instanceId === 'bat-a' && ['couv-etat', 'preconisations'].includes(a.itemId))),
+      answer('bat-a', 'couv-etat', { value: 'mauvais', observation: 'Tuiles poreuses sous les chevrons', defect: { urgency: 'short' },
+        extra: [{ id: 'o2', text: 'Rive gauche : lattis pourri.', defect: { urgency: 'immediate' } }] }),
+      answer('bat-a', 'preconisations', { value: [
+        { id: 'a1', text: 'Démousser la couverture', urgency: 'medium', defect: { itemId: 'couv-etat', obsId: 'main' } },
+        { id: 'a2', text: 'Reprendre le chéneau', urgency: 'short' },
+        { id: 'a3', text: 'Remplacer le lattis', urgency: 'immediate', defect: { itemId: 'couv-etat', obsId: 'o2' } },
+        { id: 'a4', text: 'Reprendre la rive', urgency: 'short', defect: { itemId: 'couv-etat', obsId: 'o2' } },
+      ] }),
+    ];
+    const m = buildReport(input({ answers: linked }));
+    const iHeading = m.blocks.findIndex((b) => plain(b) === 'SYNTHÈSE DES DÉSORDRES');
+    const table = tableOf(m.blocks)!;
+
+    it('chapitre seul en A3 paysage, puis retour au format du rapport', () => {
+      expect(m.blocks[iHeading - 1]).toEqual({ type: 'pageFormat', format: 'A3-landscape' });
+      expect(m.blocks[iHeading + 1]).toBe(table);
+      expect(m.blocks[iHeading + 2]).toEqual({ type: 'pageFormat', format: 'A4' });
+      expect(m.blocks.filter((b) => b.type === 'pageFormat').length).toBe(2);
+    });
+
+    it('6 colonnes : n°, localisation, observation, urgence du désordre, préconisation, échéance', () => {
+      expect(table.columns.map((c) => c.title)).toEqual(['N°', 'Localisation et dénomination', 'Observation', 'Urgence', 'Préconisation', 'Échéance']);
+      expect(table.columns.reduce((s, c) => s + c.width, 0)).toBeCloseTo(1);
+    });
+
+    it('une ligne par désordre, triées par urgence ; ses préconisations en sous-lignes, 4 premières cellules fusionnées', () => {
+      expect(cells(table)).toEqual([
+        ['1', 'Bâtiment A / État des tuiles', 'Rive gauche : lattis pourri.', 'Immédiat', 'Remplacer le lattis', 'Immédiat'],
+        ['Reprendre la rive', 'Court terme'],
+        ['2', 'Bâtiment A / État des tuiles', 'Tuiles poreuses sous les chevrons*', 'Court terme', 'Démousser la couverture', 'Moyen terme'],
+      ]);
+      expect(table.rows[0].map((c) => c.rowSpan ?? 1)).toEqual([2, 2, 2, 2, 1, 1]);
+      expect(table.rows[2].every((c) => (c.rowSpan ?? 1) === 1)).toBe(true);
+      // fiche en gras, puis la question
+      expect(table.rows[0][1].paragraphs[0][0]).toMatchObject({ text: 'Bâtiment A', bold: true });
+    });
+
+    it('la préconisation libre reste au récapitulatif des travaux', () => {
+      const t = texts(m.blocks);
+      expect(t).toContain('Reprendre le chéneau* — Bâtiment A');
+      expect(cells(table).flat()).not.toContain('Reprendre le chéneau*');
+    });
   });
 
   it('encadré « Légende » en fin de page de garde : urgences définies une fois, note de l’astérisque (remarque 14)', () => {
@@ -485,9 +537,10 @@ describe('buildReport', () => {
     });
 
     it('une entrée par observation dans la synthèse des désordres et les sondages', () => {
-      const iDefects = t.indexOf('SYNTHÈSE DES DÉSORDRES');
-      expect(t[iDefects + 1]).toBe('Immédiat');
-      expect(t[iDefects + 2]).toBe('Bâtiment A — État des tuiles : Rive gauche : lattis pourri.');
+      expect(cells(tableOf(m.blocks)!).map((r) => r.slice(0, 4))).toEqual([
+        ['1', 'Bâtiment A / État des tuiles', 'Rive gauche : lattis pourri.', 'Immédiat'],
+        ['2', 'Bâtiment A / État des tuiles', 'Tuiles poreuses sous les chevrons*', 'Court terme'],
+      ]);
       const iProbes = t.indexOf('RÉCAPITULATIF DES SONDAGES À RÉALISER');
       expect(t[iProbes + 1]).toBe('Bâtiment A — État des tuiles : Rive gauche : lattis pourri. (photos 1, 2)');
     });
