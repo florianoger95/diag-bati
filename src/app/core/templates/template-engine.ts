@@ -2,6 +2,7 @@ import { ActionRow, Answer, MeasureRow, observationsOf, OTHER_VALUE, URGENCIES, 
 
 export { observationsOf } from '../model/data';
 import {
+  Band,
   ChecklistTemplate,
   EnumOption,
   Item,
@@ -81,7 +82,9 @@ export function hasValue(item: ResolvedItem, answer: Pick<Answer, 'value' | 'oth
     case 'multi':
       return (Array.isArray(v) && v.length > 0) || !!answer.other?.trim();
     case 'measures':
-      return Array.isArray(v) && (v as MeasureRow[]).some((r) => r.values?.some((x) => typeof x === 'number'));
+      // une date de visite supplémentaire compte même sans relevé (lot 7c)
+      return Array.isArray(v) && (v as MeasureRow[]).some((r) => r.values?.some((x) => typeof x === 'number')
+        || (item.measures?.pointType === 'date' && !!r.point));
     case 'actions':
       return Array.isArray(v) && (v as ActionRow[]).some((r) => !!r.text?.trim());
     default:
@@ -93,6 +96,13 @@ export function hasValue(item: ResolvedItem, answer: Pick<Answer, 'value' | 'oth
 export function isAnswered(item: ResolvedItem, answer: Answer | undefined): boolean {
   if (item.type === 'heading' || !answer) return false;
   return hasValue(item, answer) || observationsOf(answer).some((o) => o.text.trim() !== '');
+}
+
+/** Message d'interprétation d'une valeur (seuils à plusieurs niveaux, « Non » signalé), lot 7c. */
+export function interpretation(item: Pick<Item, 'bands' | 'whenFalse'>, value: unknown): Band | undefined {
+  if (value === false) return item.whenFalse;
+  if (typeof value !== 'number' || !Number.isFinite(value) || !item.bands?.length) return undefined;
+  return item.bands.find((b) => b.below === undefined || value < b.below);
 }
 
 export function isOutOfRange(item: Pick<Item, 'min' | 'max'>, value: unknown): boolean {

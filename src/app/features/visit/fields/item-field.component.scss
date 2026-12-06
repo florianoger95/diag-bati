@@ -23,6 +23,11 @@
 .other { max-width: 520px; }
 .date { width: auto; }
 .range-hint { margin: 0; color: var(--warn); font-weight: 600; }
+/* seuils à plusieurs niveaux (lot 7c) */
+.band-hint { margin: 0; font-weight: 600; }
+.band-ok { color: var(--ok); }
+.band-warn { color: var(--warn); }
+.band-alert { color: var(--danger); }
 
 /* observation : boîte .obs du design system, champ sans bordure, cerclée de vert au focus */
 .obs:focus-within { border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-pale); }

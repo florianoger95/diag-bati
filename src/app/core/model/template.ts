@@ -30,7 +30,24 @@ export interface EnumOption {
 export interface MeasuresConfig {
   /** Points fixes (« 0 m », « 1 m »…). Absent = lignes libres. */
   points?: string[];
+  /** Lignes libres : repère en texte (défaut) ou date (dates de visite supplémentaires). */
+  pointType?: 'text' | 'date';
+  /** Texte d'aide du repère d'une ligne libre (« Emplacement (ex. cuisine) »). */
+  pointLabel?: string;
   columns: { label: string; unit?: string }[];
+}
+
+/** Niveau d'un message d'interprétation : favorable, à confirmer, anomalie. */
+export type BandLevel = 'ok' | 'warn' | 'alert';
+
+/**
+ * Bande de valeurs d'un seuil à plusieurs niveaux (lot 7c) : s'applique aux valeurs strictement
+ * inférieures à `below` (la dernière bande, sans `below`, prend tout le reste).
+ */
+export interface Band {
+  below?: number;
+  level: BandLevel;
+  message: string;
 }
 
 export interface Item {
@@ -49,7 +66,14 @@ export interface Item {
   max?: number;
   measures?: MeasuresConfig;
   history?: boolean;
-  photoKind?: 'photo' | 'plan';
+  /** `document` : photos et PDF joints (archives, cadastre…), imprimés sans numéro. */
+  photoKind?: 'photo' | 'plan' | 'document';
+  /** Seuils à plusieurs niveaux : nombre, ou première colonne d'un tableau de relevés. */
+  bands?: Band[];
+  /** Message affiché et imprimé quand la réponse est « Non ». */
+  whenFalse?: { level: BandLevel; message: string };
+  /** Champ des conditions de visite masqué dans les mises à jour (relevés). */
+  firstVisitOnly?: boolean;
   /** Champ observation affiché (défaut : true sauf heading). */
   observation?: boolean;
   multiline?: boolean;

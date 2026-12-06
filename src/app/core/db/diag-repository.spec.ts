@@ -227,3 +227,25 @@ describe('liste et suppression', () => {
     expect(await db.blobs.count()).toBe(0);
   });
 });
+
+describe('reprise des dossiers en cours vers le modèle livré (lot 7c)', () => {
+  it('reprend en une fois un dossier en cours, laisse un dossier clôturé', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const shipped = JSON.parse(readFileSync(join(process.cwd(), 'public', 'templates', 'diagnostic-bati-ancien.json'), 'utf-8'));
+    const old = { ...shipped, version: '1.1.1' };
+    const open = await repo.createProject(old, { projet: 'En cours', adresse: 'x' });
+    await repo.saveAnswer(open.visit.id, 'generalites', 'gen-preambule', { value: 'Maison de 1900.' });
+    const closed = await repo.createProject(old, { projet: 'Clôturé', adresse: 'y' });
+    await repo.closeVisit(closed.visit.id);
+
+    const done = await repo.migrateProjects([shipped]);
+    expect(done).toEqual([{ projectId: open.project.id, from: '1.1.1', to: '1.2.0' }]);
+    expect((await repo.getProject(open.project.id))!.templateVersion).toBe('1.2.0');
+    expect((await repo.getVisit(open.visit.id))!.fields['preambule']).toBe('Maison de 1900.');
+    expect((await repo.getAnswers(open.visit.id)).some((a) => a.itemId === 'gen-preambule')).toBe(false);
+    expect((await repo.getProject(closed.project.id))!.templateVersion).toBe('1.1.1');
+    // relancée : plus rien à reprendre
+    expect(await repo.migrateProjects([shipped])).toEqual([]);
+  });
+});

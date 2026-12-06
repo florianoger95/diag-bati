@@ -49,6 +49,10 @@ export interface MediaRequest {
           <button class="btn btn-small" type="button" (click)="planImage.click()"><app-icon name="image" size="sm" />Image du plan</button>
           <button class="btn btn-small" type="button" (click)="planCam.click()"><app-icon name="camera" size="sm" />Photo d'un plan</button>
           <button class="btn btn-small" type="button" (click)="add.emit({ source: 'sketch' })"><app-icon name="pen" size="sm" />Croquis</button>
+        } @else if (mode() === 'document') {
+          <button class="btn btn-small" type="button" (click)="cam.click()"><app-icon name="camera" size="sm" />Appareil photo</button>
+          <button class="btn btn-small" type="button" (click)="lib.click()"><app-icon name="image" size="sm" />Photothèque</button>
+          <button class="btn btn-small" type="button" (click)="pdf.click()"><app-icon name="doc" size="sm" />PDF</button>
         } @else {
           <button class="btn btn-small" type="button" (click)="cam.click()"
                   [attr.aria-label]="mode() === 'compact' ? 'Prendre une photo' : null"><app-icon name="camera" />{{ mode() === 'compact' ? '' : 'Appareil photo' }}</button>
@@ -80,7 +84,8 @@ export interface MediaRequest {
 })
 export class PhotoStripComponent {
   readonly photos = input<PhotoView[]>([]);
-  readonly mode = input<'photo' | 'plan' | 'compact'>('photo');
+  /** `document` : photos et PDF joints (lot 7c). */
+  readonly mode = input<'photo' | 'plan' | 'compact' | 'document'>('photo');
   readonly readonly = input(false);
   readonly showThumbs = input(true);
   readonly showActions = input(true);

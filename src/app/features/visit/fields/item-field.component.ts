@@ -17,7 +17,7 @@ import {
 } from '../../../core/model/data';
 import { ResolvedItem } from '../../../core/model/template';
 import { CompiledLexicon, findTerms, toggleExclusion } from '../../../core/report/lexicon';
-import { isOutOfRange } from '../../../core/templates/template-engine';
+import { interpretation, isOutOfRange } from '../../../core/templates/template-engine';
 import { AutoGrowDirective } from '../../../shared/auto-grow.directive';
 import { NumberInputComponent } from '../../../shared/number-input.component';
 import { MediaRequest, PhotoStripComponent, PhotoView } from '../../../shared/photo-strip.component';
@@ -146,6 +146,8 @@ export class ItemFieldComponent {
   readonly measureRows = computed(() => (Array.isArray(this.value()) ? (this.value() as MeasureRow[]) : null));
   readonly actionRows = computed(() => (Array.isArray(this.value()) ? (this.value() as ActionRow[]) : null));
   readonly outOfRange = computed(() => isOutOfRange(this.item(), this.value()));
+  /** Message d'un seuil à plusieurs niveaux, ou d'un « Non » signalé (lot 7c, remarque 25). */
+  readonly band = computed(() => interpretation(this.item(), this.value()));
   readonly rangeText = computed(() => {
     const { min, max, unit } = this.item();
     const u = unit ? ` ${unit}` : '';

@@ -76,6 +76,17 @@ export function validateTemplate(input: unknown): ValidationResult {
         errors.push(`${at} : configuration measures.columns manquante.`);
       }
     }
+    if (it.bands !== undefined) {
+      // seuils croissants, chacun avec un message ; seule la dernière bande peut n'avoir pas de borne
+      const bands = Array.isArray(it.bands) ? it.bands : [];
+      const bounds = bands.map((b) => b?.below);
+      const ok = bands.length > 0
+        && bands.every((b) => isObject(b) && typeof b.message === 'string' && ['ok', 'warn', 'alert'].includes(b.level as string))
+        && bounds.slice(0, -1).every((v) => typeof v === 'number')
+        && bounds.slice(0, -1).every((v, i) => i === 0 || (v as number) > (bounds[i - 1] as number))
+        && (bounds.at(-1) === undefined || (typeof bounds.at(-1) === 'number' && (bounds.length < 2 || (bounds.at(-1) as number) > (bounds.at(-2) as number))));
+      if (!ok) errors.push(`${at} : bands invalides (bornes croissantes, niveau ok / warn / alert, message).`);
+    }
   };
 
   const ids = new Map<string, string>();

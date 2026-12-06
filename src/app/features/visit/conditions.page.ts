@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
+import { MediaRequest } from '../../shared/photo-strip.component';
 import { AnswerValue } from '../../core/model/data';
 import { FieldChange, ItemFieldComponent } from './fields/item-field.component';
 import { IconComponent } from '../../shared/ui/icon.component';
@@ -14,9 +15,11 @@ import { VisitStore } from './visit-store';
     @if (store.template(); as t) {
       <div class="page stack">
         <h1>Conditions de visite</h1>
-        @for (item of t.visitFields; track item.id) {
+        @for (item of fields(); track item.id) {
           <app-item-field [item]="item" [state]="{ value: visitValue(item.id), observation: '' }" [allowDefect]="false"
-                          [readonly]="store.readOnly()" (changed)="setVisit(item.id, $event)" />
+                          [readonly]="store.readOnly()" (changed)="setVisit(item.id, $event)"
+                          [withPhotos]="item.type === 'photo'" [photos]="item.type === 'photo' ? store.photoViews(null, item.id) : []"
+                          (media)="onMedia(item.id, $event)" (openPhoto)="openPhoto($event)" />
         }
         <h2 class="sub section-title">Projet</h2>
         @for (item of t.projectFields; track item.id) {
@@ -36,6 +39,13 @@ import { VisitStore } from './visit-store';
 })
 export class ConditionsPage {
   readonly store = inject(VisitStore);
+  private readonly router = inject(Router);
+  /** Champs de la visite ; les relevés ne sont pas demandés dans une mise à jour (lot 7c, remarque 6). */
+  readonly fields = computed(() => {
+    const t = this.store.template();
+    const revision = this.store.visit()?.revision ?? 0;
+    return (t?.visitFields ?? []).filter((f) => !(f.firstVisitOnly && revision > 0));
+  });
   readonly first = computed(() => this.store.orderedInstances()[0]);
   readonly base = computed(() => {
     const v = this.store.visit();
@@ -48,6 +58,16 @@ export class ConditionsPage {
 
   projectValue(id: string): AnswerValue {
     return (this.store.project()?.fields[id] as AnswerValue) ?? null;
+  }
+
+  /** Documents joints (lot 7c, remarque 7) : photos et PDF rangés avec la visite. */
+  async onMedia(itemId: string, request: MediaRequest): Promise<void> {
+    const created = await this.store.handleMedia(request, { instanceId: null, itemId });
+    if (created) await this.openPhoto(created.id);
+  }
+
+  openPhoto(photoId: string): Promise<boolean> {
+    return this.router.navigate(this.store.link('photos', photoId));
   }
 
   setVisit(id: string, change: FieldChange): void {

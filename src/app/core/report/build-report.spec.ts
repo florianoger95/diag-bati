@@ -7,6 +7,7 @@ import { resolveTemplate } from '../templates/template-engine';
 import { buildReport, formatAnswer, ReportInput } from './build-report';
 import { compileLexicon, Lexicon } from './lexicon';
 import { Block, ReportConfig } from './report-model';
+import { ResolvedItem } from '../model/template';
 
 const config: ReportConfig = JSON.parse(readFileSync(join(process.cwd(), 'public', 'config', 'report.config.json'), 'utf-8'));
 const template = sampleTemplate();
@@ -99,6 +100,72 @@ describe('formatAnswer', () => {
     expect(formatAnswer(item('fac-humidite'), answer('x', 'x', { value: [
       { id: '0', point: '0 m', values: [7.5] }, { id: '1', point: '1 m', values: [6.5] }, { id: '2', point: '2 m', values: [null] },
     ] }))).toBe('0 m : 7,5 % – 1 m : 6,5 %');
+  });
+});
+
+describe('seuils à plusieurs niveaux dans le rapport (lot 7c, remarque 25)', () => {
+  it('interprétation de chaque relevé entre parenthèses, et du « non » de la terre', () => {
+    const impedance = {
+      id: 'imp', label: 'Impédance de boucle de terre mesurée', type: 'measures', required: false,
+      measures: { columns: [{ label: 'Impédance', unit: 'Ω' }] },
+      bands: [
+        { below: 95, level: 'ok', message: 'Contrôle indicatif favorable' },
+        { below: 100, level: 'warn', message: 'Proche du seuil, à confirmer' },
+        { level: 'alert', message: 'Supérieure au seuil de référence' },
+      ],
+    } as ResolvedItem;
+    expect(formatAnswer(impedance, answer('x', 'x', { value: [
+      { id: '1', point: 'Cuisine', values: [100] }, { id: '2', point: 'Garage', values: [92] },
+    ] }))).toBe('Cuisine : 100 Ω (supérieure au seuil de référence) – Garage : 92 Ω (contrôle indicatif favorable)');
+    const terre = {
+      id: 't', label: 'Terre détectée', type: 'boolean', required: false,
+      whenFalse: { level: 'alert', message: 'Anomalie apparente de raccordement à la terre' },
+    } as ResolvedItem;
+    expect(formatAnswer(terre, answer('x', 'x', { value: false }))).toBe('Non (anomalie apparente de raccordement à la terre)');
+    expect(formatAnswer(terre, answer('x', 'x', { value: true }))).toBe('Oui');
+  });
+});
+
+describe('conditions de visite du modèle 1.2.0 sur la page de garde (lot 7c)', () => {
+  const withFields = resolveTemplate({
+    ...template,
+    visitFields: [
+      ...template.visitFields,
+      { id: 'dates-supplementaires', label: 'Dates de visite supplémentaires', type: 'measures', required: false, observation: false,
+        firstVisitOnly: true, measures: { pointType: 'date', columns: [{ label: 'T° ext.', unit: '°C' }, { label: 'HR ext.', unit: '% HR' }] } },
+      { id: 'preambule', label: 'Préambule, remarques générales', type: 'text', multiline: true, required: false, observation: false },
+      { id: 'documents-construction', label: "Documents sur l'année de construction", type: 'photo', photoKind: 'document', required: false },
+    ],
+  });
+  const v: Visit = { ...visit, fields: {
+    ...visit.fields, preambule: ['Maison de 1900.', 'Visite partielle des combles.'].join(String.fromCharCode(10, 10)),
+    'dates-supplementaires': [{ id: 'd', point: '2026-09-18', values: [12, 80] }],
+  } };
+  const docs = [
+    photo({ id: 'doc1', number: 7, itemId: 'documents-construction', caption: 'Cadastre napoléonien' }),
+    photo({ id: 'doc2', number: 8, itemId: 'documents-construction', kind: 'plan' }),
+  ];
+  const m = buildReport(input({ template: withFields, visit: v, photos: [...photos, ...docs] }));
+  const all = texts(m.blocks);
+
+  it('une ligne par date de visite supplémentaire (remarque 6)', () => {
+    expect(all).toContain('Visite du 18/09/2026 : T° ext. 12 °C ; HR ext. 80 % HR');
+  });
+
+  it('préambule après la date et la météo, un paragraphe par bloc (remarque 2)', () => {
+    const iTemp = all.indexOf('Température extérieure : 21,6 °C');
+    const iPre = all.indexOf('Maison de 1900.');
+    expect(iPre).toBeGreaterThan(iTemp);
+    expect(all[iPre + 1]).toBe('Visite partielle des combles.');
+    expect(all.some((t) => t.startsWith('Préambule'))).toBe(false);
+  });
+
+  it('documents après le préambule, sans numéro, hors liste des plans (remarque 7)', () => {
+    const i = m.blocks.findIndex((b) => plain(b) === 'Visite partielle des combles.');
+    expect(m.blocks[i + 1]).toMatchObject({ type: 'photos', photos: [{ photoId: 'doc1', number: 0, caption: 'Cadastre napoléonien' }] });
+    expect(m.blocks[i + 2]).toMatchObject({ type: 'plan', photo: { photoId: 'doc2', number: 0, caption: "Documents sur l'année de construction" } });
+    const toc = m.blocks.find((b) => b.type === 'toc') as Extract<Block, { type: 'toc' }>;
+    expect(toc.plans.map((e) => e.text)).toEqual(['Plan 1 — Plan de masse']);
   });
 });
 

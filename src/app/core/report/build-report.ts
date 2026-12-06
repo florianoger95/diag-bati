@@ -1,8 +1,8 @@
 // Construction du rapport (fonction pure) : données de la visite → modèle sémantique (docs/SPEC.md §6).
 import { legendColors } from '../annotation/shapes';
 import { ActionRow, Answer, MeasureRow, OTHER_VALUE, Photo, Project, URGENCIES, URGENCY_DEFINITIONS, URGENCY_LABELS, Urgency, Visit } from '../model/data';
-import { ResolvedItem, ResolvedSection, ResolvedTemplate } from '../model/template';
-import { answerKey, collectActions, collectDefects, collectProbes, hasValue, isRevised } from '../templates/template-engine';
+import { Band, ResolvedItem, ResolvedSection, ResolvedTemplate } from '../model/template';
+import { answerKey, collectActions, collectDefects, collectProbes, hasValue, interpretation, isRevised } from '../templates/template-engine';
 import { applyLexicon, CompiledLexicon, LexiconState, stripExclusions } from './lexicon';
 import { findMasterPlan, photoNumbers } from './photo-numbers';
 import { diffWords } from './text-diff';
@@ -44,6 +44,9 @@ function formatDate(iso: string): string {
 
 const urgencyLower = (u: Urgency) => URGENCY_LABELS[u].toLowerCase();
 
+/** Interprétation d'un seuil, entre parenthèses (« (proche du seuil, à confirmer) »), lot 7c. */
+const bandNote = (band: Band | undefined) => (band ? ` (${band.message.charAt(0).toLocaleLowerCase('fr')}${band.message.slice(1)})` : '');
+
 /** Valeur d'une réponse telle qu'elle s'écrit dans le rapport (sans l'observation). */
 export function formatAnswer(item: ResolvedItem, answer: Pick<Answer, 'value' | 'other'> | undefined): string {
   if (!answer || !hasValue(item, answer)) return '';
@@ -51,27 +54,30 @@ export function formatAnswer(item: ResolvedItem, answer: Pick<Answer, 'value' | 
   const label = (value: string) => item.options?.find((o) => o.value === value)?.label ?? value;
   switch (item.type) {
     case 'boolean':
-      return v ? 'Oui' : 'Non';
+      return `${v ? 'Oui' : 'Non'}${bandNote(interpretation(item, v))}`;
     case 'enum':
       return v === OTHER_VALUE ? (answer.other ?? '').trim() : label(v as string);
     case 'multi':
       return [...((v as string[]) ?? []).map(label), answer.other?.trim()].filter(Boolean).join(', ');
     case 'number':
-      return `${formatNumber(v as number)}${item.unit ? ` ${item.unit}` : ''}`;
+      return `${formatNumber(v as number)}${item.unit ? ` ${item.unit}` : ''}${bandNote(interpretation(item, v))}`;
     case 'date':
     case 'datetime':
       return formatDate(v as string);
     case 'measures': {
       const columns = item.measures?.columns ?? [];
+      const dated = item.measures?.pointType === 'date';
       return (v as MeasureRow[])
-        .filter((r) => r.values.some((x) => typeof x === 'number'))
+        .filter((r) => r.values.some((x) => typeof x === 'number') || (dated && r.point))
         .map((r) => {
+          const point = dated && r.point ? formatDate(r.point) : r.point;
           const cells = r.values
             .map((x, i) => (typeof x === 'number'
               ? `${columns.length > 1 ? `${columns[i]?.label} ` : ''}${formatNumber(x)}${columns[i]?.unit ? ` ${columns[i].unit}` : ''}`
               : ''))
             .filter(Boolean);
-          return `${r.point ? `${r.point} : ` : ''}${cells.join(' ; ')}${r.note ? ` (${r.note})` : ''}`;
+          const note = bandNote(interpretation(item, r.values[0]));
+          return `${point ? `${point}${cells.length ? ' : ' : ''}` : ''}${cells.join(' ; ')}${note}${r.note ? ` (${r.note})` : ''}`;
         })
         .join(' – ');
     }
@@ -149,15 +155,16 @@ class Builder {
   }
 
   /** Image du rapport : sa légende saisie, sinon le libellé de sa question (lot 7b, remarque 1). */
-  reportPhoto(p: Photo, fallback = ''): ReportPhoto {
+  /** Image du rapport : sa légende saisie, sinon le libellé de sa question (lot 7b, remarque 1). Document joint : sans numéro (0). */
+  reportPhoto(p: Photo, fallback = '', numbered = true): ReportPhoto {
     this.photoIds.add(p.id);
-    return { photoId: p.id, number: this.number(p), kind: p.kind, caption: this.lex(p.caption.trim()) || fallback };
+    return { photoId: p.id, number: numbered ? this.number(p) : 0, kind: p.kind, caption: this.lex(p.caption.trim()) || fallback };
   }
 
-  planBlock(p: Photo, fallback = ''): Block {
+  planBlock(p: Photo, fallback = '', numbered = true): Block {
     const colors = new Set(legendColors(p.annotations));
     const legend = this.input.project.legend.filter((l) => colors.has(l.color.toLowerCase()));
-    return { type: 'plan', photo: this.reportPhoto(p, fallback), legend };
+    return { type: 'plan', photo: this.reportPhoto(p, fallback, numbered), legend };
   }
 
   heading(level: 0 | 1 | 2 | 3, t: string, extra: Partial<Extract<Block, { type: 'heading' }>> = {}): void {
@@ -196,7 +203,31 @@ function cover(b: Builder, masterPlan: Photo | undefined): number {
   }
   b.blocks.push({ type: 'spacer', lines: 1 });
   for (const field of template.visitFields) {
-    const value = formatAnswer(field, { value: (visit.fields[field.id] as Answer['value']) ?? null });
+    const raw = (visit.fields[field.id] as Answer['value']) ?? null;
+    if (field.type === 'photo') {
+      // documents joints (lot 7c, remarque 7) : après le préambule, sans numéro
+      const docs = b.photosOf(null, field.id);
+      const photos = docs.filter((p) => p.kind === 'photo').map((p) => b.reportPhoto(p, field.label, false));
+      if (photos.length) b.blocks.push({ type: 'photos', photos });
+      for (const p of docs.filter((d) => d.kind !== 'photo')) b.blocks.push(b.planBlock(p, field.label, false));
+      continue;
+    }
+    if (field.type === 'text' && field.multiline) {
+      // préambule (lot 7c, remarque 2) : après la date et la météo, un paragraphe par bloc de texte
+      const paragraphs = (typeof raw === 'string' ? raw : '').split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
+      if (paragraphs.length) b.blocks.push({ type: 'spacer', lines: 1 });
+      for (const para of paragraphs) b.paragraph([text(b.lex(para.replace(/\n/g, ' ')))]);
+      continue;
+    }
+    if (field.type === 'measures' && field.measures?.pointType === 'date') {
+      // dates de visite supplémentaires (lot 7c, remarque 6) : une ligne par date
+      for (const row of Array.isArray(raw) ? (raw as MeasureRow[]) : []) {
+        const line = formatAnswer(field, { value: [row] });
+        if (line) b.paragraph([text('Visite du ', { bold: true, italic: true }), text(line, { italic: true })]);
+      }
+      continue;
+    }
+    const value = formatAnswer(field, { value: raw });
     if (value) b.paragraph([text(`${field.label} : `, { bold: true, italic: true }), text(value, { italic: true })]);
   }
   if (masterPlan) {
@@ -467,7 +498,7 @@ function tableOfContents(b: Builder): Block {
       entries.push({ level: block.level, text: block.runs.map((r) => r.text).join(''), anchor });
       return { ...block, anchor };
     }
-    if (block.type === 'plan' && block.photo.kind === 'plan') {
+    if (block.type === 'plan' && block.photo.kind === 'plan' && block.photo.number > 0) {
       const anchor = `toc_${++n}`;
       plans.push({ level: 1, text: `Plan ${block.photo.number}${block.photo.caption ? ` — ${block.photo.caption}` : ''}`, anchor });
       return { ...block, anchor };

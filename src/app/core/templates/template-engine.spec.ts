@@ -11,6 +11,7 @@ import {
   isProbeRelated,
   observationsOf,
   isAnswered,
+  interpretation,
   isOutOfRange,
   missingRequired,
   resolveTemplate,
@@ -274,5 +275,40 @@ describe('progression, obligatoires, désordres, actions', () => {
     expect(isOutOfRange(pente, 4)).toBe(true);
     expect(isOutOfRange(pente, 11)).toBe(false);
     expect(isOutOfRange(pente, null)).toBe(false);
+  });
+});
+
+describe('seuils à plusieurs niveaux (lot 7c, remarque 25)', () => {
+  const impedance = {
+    bands: [
+      { below: 95, level: 'ok' as const, message: 'Contrôle indicatif favorable' },
+      { below: 100, level: 'warn' as const, message: 'Proche du seuil, à confirmer' },
+      { level: 'alert' as const, message: 'Supérieure au seuil de référence' },
+    ],
+  };
+
+  it('choisit la bande de la valeur ; 100 Ω exactement est supérieur au seuil', () => {
+    expect(interpretation(impedance, 94.9)?.level).toBe('ok');
+    expect(interpretation(impedance, 95)?.level).toBe('warn');
+    expect(interpretation(impedance, 99.9)?.level).toBe('warn');
+    expect(interpretation(impedance, 100)?.message).toBe('Supérieure au seuil de référence');
+    expect(interpretation(impedance, null)).toBeUndefined();
+    expect(interpretation({}, 120)).toBeUndefined();
+  });
+
+  it('message d’un « non » (terre non détectée)', () => {
+    const terre = { whenFalse: { level: 'alert' as const, message: 'Anomalie apparente de raccordement à la terre' } };
+    expect(interpretation(terre, false)?.message).toBe('Anomalie apparente de raccordement à la terre');
+    expect(interpretation(terre, true)).toBeUndefined();
+    expect(interpretation(terre, null)).toBeUndefined();
+  });
+
+  it('le validateur refuse des seuils dans le désordre', () => {
+    const t = sampleTemplate();
+    t.sections[0].items.push({
+      id: 'z', label: 'Z', type: 'number', required: false,
+      bands: [{ below: 100, level: 'ok', message: 'a' }, { below: 95, level: 'warn', message: 'b' }],
+    });
+    expect(validateTemplate(t).errors.join()).toContain('bands');
   });
 });

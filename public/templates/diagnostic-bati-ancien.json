@@ -1,7 +1,7 @@
 {
   "$schema": "./checklist-template.schema.json",
   "templateId": "diagnostic-bati-ancien",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "label": "Diagnostic du bâti ancien — étude terrain",
   "description": "Les 8 fiches terrain : généralités, couverture, façades, environnement, sous-sols, intérieur général, pièces, combles.",
   "optionSets": {
@@ -40,10 +40,22 @@
   ],
   "visitFields": [
     { "id": "date-visite", "label": "Date et heure de visite", "type": "datetime", "required": true, "observation": false },
-    { "id": "temperature-ext", "label": "Relevé température ambiante extérieure", "type": "number", "unit": "°C", "required": false, "observation": false },
-    { "id": "hygrometrie-ext", "label": "Relevé taux d'hygrométrie ambiant extérieur", "type": "number", "unit": "% HR", "min": 0, "max": 100, "required": false, "observation": false },
+    { "id": "temperature-ext", "label": "Relevé température ambiante extérieure", "type": "number", "unit": "°C", "required": false, "observation": false, "firstVisitOnly": true },
+    { "id": "hygrometrie-ext", "label": "Relevé taux d'hygrométrie ambiant extérieur", "type": "number", "unit": "% HR", "min": 0, "max": 100, "required": false, "observation": false, "firstVisitOnly": true },
+    { "id": "temperature-int", "label": "Relevé température ambiante intérieure", "type": "number", "unit": "°C", "required": false, "observation": false, "firstVisitOnly": true },
+    { "id": "hygrometrie-int", "label": "Relevé taux d'hygrométrie ambiant intérieur", "type": "number", "unit": "% HR", "min": 0, "max": 100, "required": false, "observation": false, "firstVisitOnly": true },
     { "id": "temps", "label": "Temps", "type": "text", "required": false, "observation": false,
-      "snippets": ["Ensoleillé et sec", "Couvert et sec", "Couvert et humide", "Pluvieux", "Après de fortes pluies"] }
+      "snippets": ["Ensoleillé et sec", "Couvert et sec", "Couvert et humide", "Pluvieux", "Après de fortes pluies"] },
+    { "id": "dates-supplementaires", "label": "Dates de visite supplémentaires", "type": "measures", "required": false, "observation": false, "firstVisitOnly": true,
+      "helpText": "Visite sur plusieurs jours : une ligne par date, avec ses relevés. Une mise à jour après curage se crée depuis la fiche du dossier.",
+      "measures": { "pointType": "date", "columns": [
+        { "label": "T° ext.", "unit": "°C" }, { "label": "HR ext.", "unit": "% HR" },
+        { "label": "T° int.", "unit": "°C" }, { "label": "HR int.", "unit": "% HR" }
+      ] } },
+    { "id": "preambule", "label": "Préambule, remarques générales", "type": "text", "multiline": true, "required": false, "observation": false,
+      "helpText": "Ex. : végétation retirée à la demande du diagnostiqueur avant la visite, pièces encombrées, zones non accessibles…" },
+    { "id": "documents-construction", "label": "Documents sur l'année de construction", "type": "photo", "photoKind": "document", "required": false,
+      "helpText": "Archives, cadastre, cartes postales anciennes… Photos ou PDF, imprimés après le préambule." }
   ],
   "sectionFooter": [
     { "id": "commentaires", "label": "Commentaires", "type": "text", "multiline": true, "role": "comment", "required": false, "observation": false },
@@ -59,8 +71,6 @@
       "label": "Visite sur site — généralités",
       "footer": false,
       "items": [
-        { "id": "gen-preambule", "label": "Préambule, remarques générales", "type": "text", "multiline": true, "required": false, "observation": false,
-          "helpText": "Ex. : végétation retirée à la demande du diagnostiqueur avant la visite, pièces encombrées, zones non accessibles…" },
         { "id": "gen-plans", "label": "Plans", "type": "heading", "required": false,
           "helpText": "Légende standardisée d'un plan à l'autre. Murs de façade, puis refends, puis cloisons en distinguant porteur / semi-porteur / non porteur, enterré / semi-enterré / mitoyen ; portes et fenêtres, conduits de cheminée, poteaux / piliers, baies obstruées, traces de maçonneries antérieures ; position des fermes ; hauteurs sous plafond et faux-plafonds." },
         { "id": "gen-plan-masse", "label": "Plan de masse", "type": "photo", "photoKind": "plan", "required": false },
@@ -324,6 +334,16 @@
       "items": [
         { "id": "int-elec-plomberie", "label": "1 — Électricité et plomberie", "type": "heading", "required": false },
         { "id": "int-compteur-elec", "label": "Position et état du compteur électrique", "type": "enum", "options": "etat", "required": false },
+        { "id": "int-terre", "label": "Terre détectée", "type": "boolean", "required": false,
+          "whenFalse": { "level": "alert", "message": "Anomalie apparente de raccordement à la terre" } },
+        { "id": "int-terre-impedance", "label": "Impédance de boucle de terre mesurée", "type": "measures", "required": false,
+          "helpText": "Un relevé par emplacement dans la maison. Contrôle indicatif, à confirmer par un électricien.",
+          "measures": { "pointLabel": "Emplacement (ex. cuisine)", "columns": [{ "label": "Impédance", "unit": "Ω" }] },
+          "bands": [
+            { "below": 95, "level": "ok", "message": "Contrôle indicatif favorable" },
+            { "below": 100, "level": "warn", "message": "Proche du seuil, à confirmer" },
+            { "level": "alert", "message": "Supérieure au seuil de référence" }
+          ] },
         { "id": "int-compteur-eau", "label": "Position et état du compteur d'eau", "type": "enum", "options": "etat", "required": false },
         { "id": "int-chauffage", "label": "2 — Chauffage", "type": "heading", "required": false },
         { "id": "int-odeur", "label": "Odeur d'humidité ou de combustible", "type": "boolean", "required": false },
@@ -416,7 +436,6 @@
         { "id": "pie-rejingot", "label": "Rejingot continu, même dans la feuillure", "type": "boolean", "required": false,
           "helpText": "Sinon 4 cm de dépassement de part et d'autre de la baie (DTU 20.1)." },
         { "id": "pie-grilles", "label": "État des grilles de ventilation", "type": "enum", "options": "etat", "required": false },
-        { "id": "pie-thermique", "label": "Résultat caméra thermique", "type": "text", "multiline": true, "required": false, "observation": false },
         { "id": "pie-parois", "label": "Parois, mur par mur", "type": "heading", "required": false },
         { "id": "pie-murs", "label": "Type et épaisseur des murs / cloisons", "type": "text", "multiline": true, "required": false, "observation": false },
         { "id": "pie-isolation", "label": "Présence d'isolation — nature, épaisseur, état", "type": "text", "multiline": true, "required": false, "observation": false,
@@ -455,10 +474,10 @@
         { "id": "pie-canalisations", "label": "État des canalisations", "type": "enum", "options": "etat", "required": false,
           "helpText": "Corrodées, auréoles, cristaux, jonctions rafistolées…" },
         { "id": "pie-cables-tisses", "label": "Câbles tissés", "type": "boolean", "required": false },
+        { "id": "pie-temperatures", "label": "Caméra thermique et relevés de température (périphérie des fenêtres, angles, pieds de plancher)", "type": "measures", "required": false,
+          "helpText": "Résultat de la caméra thermique dans l'observation. Points frais = condensation probable (moisissures, auréoles). Attention au masque d'une peinture ou d'une toile de verre récente.",
+          "measures": { "pointLabel": "Emplacement (ex. angle nord)", "columns": [{ "label": "Température", "unit": "°C" }] } },
         { "id": "pie-autres", "label": "Autres", "type": "heading", "required": false },
-        { "id": "pie-temperatures", "label": "Relevés de température en périphérie des fenêtres, angles, pieds de plancher", "type": "measures", "required": false,
-          "helpText": "Points frais = condensation probable (moisissures, auréoles). Attention au masque d'une peinture ou d'une toile de verre récente.",
-          "measures": { "columns": [{ "label": "Température", "unit": "°C" }] } },
         { "id": "pie-condensation-cause", "label": "Condensation / taches sans cause visible", "type": "text", "multiline": true, "required": false, "observation": false,
           "helpText": "Faire couler l'eau froide et passer la caméra thermique : passage d'une canalisation potentiellement abîmée ?" },
         { "id": "pie-cellulose", "label": "Éléments contenant de la cellulose", "type": "text", "multiline": true, "required": false, "observation": false,

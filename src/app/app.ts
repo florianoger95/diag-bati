@@ -6,6 +6,7 @@ import { AppUpdateService } from './core/services/app-update.service';
 import { CabinetService } from './core/services/cabinet.service';
 import { DataService } from './core/services/data.service';
 import { StorageService } from './core/services/storage.service';
+import { TemplateMigrationService } from './core/services/template-migration.service';
 import { TemplateCatalogService } from './core/services/template-catalog.service';
 import { DialogHostComponent } from './shared/dialog-host.component';
 import { IconComponent } from './shared/ui/icon.component';
@@ -34,6 +35,7 @@ export class App implements OnInit {
   constructor() {
     void inject(TemplateCatalogService).load();
     void inject(CabinetService).load();
+    void inject(TemplateMigrationService).ready(); // reprise des dossiers en cours (lot 7c)
   }
 
   ngOnInit(): void {

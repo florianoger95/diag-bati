@@ -1,6 +1,7 @@
 import { computed, effect, inject, Injectable, OnDestroy, signal, untracked } from '@angular/core';
 import { linkedNumbersKey, locatedPhotoIds, withPhotoNumbers } from '../../core/annotation/shapes';
 import { ReferencePlan, resolveReferencePlan } from '../../core/templates/reference-plan';
+import { TemplateMigrationService } from '../../core/services/template-migration.service';
 import { TemplateCatalogService } from '../../core/services/template-catalog.service';
 import { photoNumbers, PhotoOrderConfig } from '../../core/report/photo-numbers';
 import { CabinetService } from '../../core/services/cabinet.service';
@@ -81,6 +82,7 @@ export class VisitStore implements OnDestroy {
   private readonly cabinet = inject(CabinetService);
 
   private readonly catalog = inject(TemplateCatalogService);
+  private readonly migrations = inject(TemplateMigrationService);
 
   /** Photos situées sur un plan de la visite (pastille reliée). */
   readonly locatedIds = computed(() => locatedPhotoIds(this.photos().filter((p) => p.kind !== 'photo')));
@@ -224,6 +226,7 @@ export class VisitStore implements OnDestroy {
   async load(projectId: string, visitId: string): Promise<void> {
     if (this.visit()?.id === visitId) return;
     await this.queue.flush();
+    await this.migrations.ready(); // un dossier en cours repris au démarrage se charge dans sa nouvelle version (lot 7c)
     const journal = new EditJournal(visitId);
     // Rejoue les frappes non enregistrées si Safari a été fermé brutalement
     for (const [key, patch] of journal.pending()) {
@@ -506,10 +509,16 @@ export class VisitStore implements OnDestroy {
     }
   }
 
+  /** Libellé d'un champ des conditions de visite (documents joints, lot 7c). */
+  private visitFieldLabel(itemId: string | null): string {
+    return (itemId ? this.template()?.visitFields.find((f) => f.id === itemId)?.label : undefined) ?? '';
+  }
+
   /** Libellé de la question où l'image est ajoutée (vide hors question). */
   private targetLabel(target: MediaTarget): string {
     if (target.itemId === CONCLUSION_ITEM) return 'Conclusion';
-    if (!target.instanceId || !target.itemId) return '';
+    if (!target.instanceId) return this.visitFieldLabel(target.itemId);
+    if (!target.itemId) return '';
     const instance = this.instance(target.instanceId);
     return (instance ? this.items(instance.sectionId).find((i) => i.id === target.itemId)?.label : undefined) ?? '';
   }
@@ -528,7 +537,7 @@ export class VisitStore implements OnDestroy {
   /** Libellé de l'emplacement d'une photo (« Bâtiment A — État des tuiles »). */
   photoLocation(p: Photo): string {
     if (p.itemId === CONCLUSION_ITEM) return 'Conclusion';
-    if (!p.instanceId) return 'Visite';
+    if (!p.instanceId) return this.visitFieldLabel(p.itemId) || 'Visite';
     const instance = this.instance(p.instanceId);
     const item = instance ? this.items(instance.sectionId).find((i) => i.id === p.itemId) : undefined;
     const section = instance ? this.section(instance.sectionId) : undefined;

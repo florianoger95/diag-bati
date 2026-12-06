@@ -93,6 +93,8 @@
           "required": ["columns"],
           "properties": {
             "points": { "type": "array", "items": { "type": "string" } },
+            "pointType": { "enum": ["text", "date"] },
+            "pointLabel": { "type": "string" },
             "columns": {
               "type": "array",
               "minItems": 1,
@@ -107,9 +109,31 @@
           "additionalProperties": false
         },
         "history": { "type": "boolean" },
-        "photoKind": { "enum": ["photo", "plan"] },
+        "photoKind": { "enum": ["photo", "plan", "document"] },
         "observation": { "type": "boolean" },
-        "multiline": { "type": "boolean" }
+        "multiline": { "type": "boolean" },
+        "bands": {
+          "description": "Seuils à plusieurs niveaux : bornes « below » croissantes, la dernière bande sans borne.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["level", "message"],
+            "properties": {
+              "below": { "type": "number" },
+              "level": { "enum": ["ok", "warn", "alert"] },
+              "message": { "type": "string" }
+            },
+            "additionalProperties": false
+          }
+        },
+        "whenFalse": {
+          "type": "object",
+          "required": ["level", "message"],
+          "properties": { "level": { "enum": ["ok", "warn", "alert"] }, "message": { "type": "string" } },
+          "additionalProperties": false
+        },
+        "firstVisitOnly": { "type": "boolean" }
       },
       "additionalProperties": false
     }

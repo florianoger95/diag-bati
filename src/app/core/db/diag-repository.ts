@@ -13,6 +13,7 @@ import {
 } from '../model/data';
 import { ChecklistTemplate } from '../model/template';
 import { FirmInfo } from '../report/report-model';
+import { compareVersions, migrateProject } from '../templates/migrations';
 import { isPhotoVisible } from '../templates/template-engine';
 import { DiagDb } from './diag-db';
 
@@ -191,6 +192,37 @@ export class DiagRepository {
         updatedAt: this.deps.now(),
       });
     });
+  }
+
+  /**
+   * Reprise des dossiers non clôturés vers les modèles fournis (lot 7c) : une transaction par dossier.
+   * Renvoie les dossiers repris.
+   */
+  async migrateProjects(templates: readonly ChecklistTemplate[]): Promise<{ projectId: string; from: string; to: string }[]> {
+    const { db } = this;
+    const done: { projectId: string; from: string; to: string }[] = [];
+    for (const target of templates) {
+      const candidates = await db.projects.filter((p) => p.templateId === target.templateId
+        && compareVersions(p.templateSnapshot?.version ?? p.templateVersion, target.version) < 0).toArray();
+      for (const candidate of candidates) {
+        await db.transaction('rw', [db.projects, db.visits, db.answers, db.photos], async () => {
+          const project = await db.projects.get(candidate.id);
+          if (!project) return;
+          const visits = await db.visits.where('projectId').equals(project.id).toArray();
+          const answers = await db.answers.where('visitId').anyOf(visits.map((v) => v.id)).toArray();
+          const photos = await db.photos.where('projectId').equals(project.id).toArray();
+          const outcome = migrateProject({ project, visits, answers, photos }, target, this.deps.now());
+          if (!outcome) return;
+          await db.answers.bulkDelete(outcome.removed.map((a) => [a.visitId, a.instanceId, a.itemId] as [string, string, string]));
+          await db.answers.bulkPut(outcome.answers);
+          await db.visits.bulkPut(outcome.visits);
+          await db.photos.bulkPut(outcome.photos);
+          await db.projects.put(outcome.project);
+          done.push({ projectId: project.id, from: project.templateSnapshot?.version ?? project.templateVersion, to: target.version });
+        });
+      }
+    }
+    return done;
   }
 
   async deleteProject(projectId: string): Promise<void> {

@@ -34,3 +34,49 @@ describe('modèles livrés', () => {
     }
   });
 });
+
+describe('modèle 1.2.0 du diagnostic (lot 7c)', () => {
+  const t = resolveTemplate(read('diagnostic-bati-ancien.json'));
+  const ids = (items: { id: string }[]) => items.map((i) => i.id);
+  const section = (id: string) => t.sections.find((s) => s.id === id)!;
+  const field = (id: string) => t.visitFields.find((f) => f.id === id)!;
+
+  it('porte la version 1.2.0', () => {
+    expect(t.version).toBe('1.2.0');
+  });
+
+  it('conditions de visite : relevés intérieurs, dates supplémentaires, préambule puis documents (remarques 2, 6, 7)', () => {
+    expect(ids(t.visitFields)).toEqual([
+      'date-visite', 'temperature-ext', 'hygrometrie-ext', 'temperature-int', 'hygrometrie-int', 'temps',
+      'dates-supplementaires', 'preambule', 'documents-construction',
+    ]);
+    expect(field('preambule')).toMatchObject({ type: 'text', multiline: true, label: 'Préambule, remarques générales' });
+    expect(field('documents-construction')).toMatchObject({ type: 'photo', photoKind: 'document' });
+    expect(field('dates-supplementaires').measures).toMatchObject({ pointType: 'date' });
+    expect(field('dates-supplementaires').measures!.columns.map((c) => c.unit)).toEqual(['°C', '% HR', '°C', '% HR']);
+    // relevés : pas demandés pour les mises à jour
+    expect(t.visitFields.filter((f) => f.firstVisitOnly).map((f) => f.id)).toEqual([
+      'temperature-ext', 'hygrometrie-ext', 'temperature-int', 'hygrometrie-int', 'dates-supplementaires',
+    ]);
+    expect(ids(section('generalites').items)).not.toContain('gen-preambule');
+  });
+
+  it('mise à la terre après le compteur électrique, avec ses seuils (remarque 25)', () => {
+    const items = section('interieur-general').items;
+    const i = ids(items).indexOf('int-compteur-elec');
+    expect(ids(items).slice(i + 1, i + 3)).toEqual(['int-terre', 'int-terre-impedance']);
+    expect(items[i + 1]).toMatchObject({ type: 'boolean', whenFalse: { level: 'alert', message: 'Anomalie apparente de raccordement à la terre' } });
+    expect(items[i + 2]).toMatchObject({ type: 'measures', measures: { columns: [{ unit: 'Ω' }] } });
+    expect(items[i + 2].measures!.points).toBeUndefined();
+    expect(items[i + 2].bands!.map((b) => [b.below, b.level])).toEqual([[95, 'ok'], [100, 'warn'], [undefined, 'alert']]);
+  });
+
+  it('pièces : caméra thermique et relevés de température en une question, juste avant « Autres » (remarque 26)', () => {
+    const items = ids(section('pieces').items);
+    expect(items).not.toContain('pie-thermique');
+    expect(items.indexOf('pie-temperatures')).toBe(items.indexOf('pie-autres') - 1);
+    const merged = section('pieces').items.find((i) => i.id === 'pie-temperatures')!;
+    expect(merged.label).toBe('Caméra thermique et relevés de température (périphérie des fenêtres, angles, pieds de plancher)');
+    expect(merged.observation).not.toBe(false);
+  });
+});

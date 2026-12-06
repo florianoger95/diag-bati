@@ -55,6 +55,7 @@
           <button class="choice" [class.choice-lg]="lg" [class.was-chosen]="wasChosen(false)" type="button" [attr.aria-pressed]="value() === false" [disabled]="readonly()"
                   (click)="toggleSingle(false)">Non</button>
         </div>
+        @if (band(); as b) { <p class="band-hint" [class]="'band-' + b.level">{{ b.message }}</p> }
       }
       @case ('enum') {
         <div class="choices" role="group">
@@ -97,6 +98,7 @@
         <app-number-input [value]="numberValue()" [unit]="it.unit" [label]="it.label" [readonly]="readonly()"
                           [warn]="outOfRange()" (valueChange)="setNumber($event)" />
         @if (outOfRange()) { <p class="range-hint">Hors norme : attendu {{ rangeText() }}.</p> }
+        @if (band(); as b) { <p class="band-hint" [class]="'band-' + b.level">{{ b.message }}</p> }
       }
       @case ('date') {
         <input class="input date" type="date" [attr.aria-labelledby]="'label-' + it.id" [value]="textValue()" [readOnly]="readonly()"
@@ -108,7 +110,7 @@
       }
       @case ('measures') {
         <app-measures-field [config]="it.measures!" [value]="measureRows()" [label]="it.label" [readonly]="readonly()"
-                            (valueChange)="emit({ value: $event.rows }, $event.debounce)" />
+                            [bands]="it.bands ?? []" (valueChange)="emit({ value: $event.rows }, $event.debounce)" />
       }
       @case ('actions') {
         <app-actions-field [value]="actionRows()" [label]="it.label" [snippets]="it.snippets ?? []" [readonly]="readonly()"
@@ -116,7 +118,7 @@
       }
       @case ('photo') {
         @if (withPhotos()) {
-          <app-photo-strip [photos]="photos()" [mode]="it.photoKind === 'plan' ? 'plan' : 'photo'" [readonly]="readonly()"
+          <app-photo-strip [photos]="photos()" [mode]="it.photoKind === 'plan' ? 'plan' : it.photoKind === 'document' ? 'document' : 'photo'" [readonly]="readonly()"
                            [showActions]="!lg || it.photoKind === 'plan'" [selectable]="lg" [selected]="selectedPhoto()"
                            (selectPhoto)="selectedPhoto.set($event)" (add)="media.emit($event)" (open)="openPhoto.emit($event)" />
         }

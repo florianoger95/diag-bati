@@ -1,3 +1,4 @@
+import { TemplateMigrationService } from './template-migration.service';
 import { inject, Injectable } from '@angular/core';
 import { BackupConflictError, exportProject, exportSettings, importBackup, inspectBackup } from '../backup/backup';
 import { CabinetService } from './cabinet.service';
@@ -14,6 +15,7 @@ export class BackupService {
   private readonly dialogs = inject(DialogService);
   private readonly cabinet = inject(CabinetService);
   private readonly storage = inject(StorageService);
+  private readonly migrations = inject(TemplateMigrationService);
 
   /** Feuille de partage de l'iPad (Fichiers, AirDrop, Mail), sinon téléchargement. */
   async saveFile(bytes: Uint8Array | Blob, fileName: string, type: string): Promise<SaveOutcome> {
@@ -96,6 +98,7 @@ export class BackupService {
       }
       void this.storage.refresh();
       this.dialogs.notify('Dossier restauré.');
+      await this.migrations.rerun(); // un dossier en cours restauré passe au modèle livré (lot 7c)
       return result.projectId;
     } catch (e) {
       const quota = (e as Error)?.name === 'QuotaExceededError';

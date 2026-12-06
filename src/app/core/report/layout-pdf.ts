@@ -247,6 +247,8 @@ function headingStyle(level: 0 | 1 | 2 | 3, o: LayoutOptions): { size: number; b
 
 function photoCaption(p: ReportPhoto): string {
   const kind = p.kind === 'photo' ? 'Photo' : p.kind === 'plan' ? 'Plan' : 'Croquis';
+  // document joint (lot 7c) : sans numéro
+  if (!p.number) return p.caption || kind;
   return `${kind} ${p.number}${p.caption ? ` — ${p.caption}` : ''}`;
 }
 

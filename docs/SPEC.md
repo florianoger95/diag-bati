@@ -532,6 +532,7 @@ Ordre de grandeur : 120 photos ≈ 60 Mo par dossier.
 
 | 7a | Retours utilisateurs de décembre 2026, ajustements rapides du rapport : légende des seules couleurs « de sens », récapitulatif des sondages déplacé, observations sans retrait, espace avant les sous-chapitres, reportage photographique retiré, synthèse des désordres sans n° de photos, encadré « Légende » en tête, deux logos, libellé façade | Rapport PDF et Word d'un dossier réel : deux logos, encadré « Légende » sur la page de garde, sondages entre désordres et travaux ; plan avec pastilles rouges sans ligne de légende rouge |
 | 7b | Photos sous leur paragraphe, plans et vues d'ensemble en tête de fiche, synthèse de fiche en dernier, fenêtre de légende à chaque prise de vue, sommaire avec liste des plans | Rapport PDF et Word : sommaire paginé, photos sous leur paragraphe ; photo prise avec sa légende saisie |
+| 7c | Modèle 1.2.0 : préambule et documents sur l'année de construction dans les Conditions de visite, dates de visite supplémentaires, mise à la terre avec seuils, caméra thermique fusionnée avec les relevés de température · reprise automatique des dossiers en cours | Dossier en cours repris au démarrage ; impédance de 100 Ω signalée « supérieure au seuil » à la saisie et dans le rapport |
 
 ### 9.1 Lot 5b — détail
 
@@ -851,3 +852,51 @@ Tests écrits avant le code :
 - E2E `lot7b.spec` :
   - photo prise : fenêtre de légende préremplie, effacée à la frappe, légende enregistrée ;
   - Word : sommaire et liste des plans, photo sous son paragraphe, plan en tête de fiche.
+
+#### Lot 7c — fiches, modèle 1.2.0, reprise des dossiers en cours
+
+Remarques 2, 6, 25, 26 et 7, et décision G. Le modèle « Diagnostic du bâti ancien » passe en **1.2.0**.
+
+- **Préambule (2) :**
+  - « Préambule, remarques générales » quitte la fiche Généralités ;
+  - il devient un champ des Conditions de visite (`preambule`, plusieurs lignes), après le temps ;
+  - le rapport l'imprime sur la page de garde, après la date et la météo, un paragraphe par bloc de texte.
+- **Documents sur l'année de construction (7) :**
+  - nouveau champ photo des Conditions de visite (`documents-construction`), juste après le préambule ;
+  - il accepte des photos (appareil, photothèque) et des PDF (une page importée par PDF) ;
+  - le rapport les imprime après le préambule : photos en grille, PDF en pleine largeur ;
+  - les légendes suivent la règle du lot 7b (légende saisie, sinon le libellé du champ).
+- **Dates de visite (6) :**
+  - la première date garde ses champs (date, température et hygrométrie extérieures), complétés par la température et l'hygrométrie intérieures ;
+  - un tableau « Dates de visite supplémentaires » ajoute des lignes : date, T° et HR extérieures, T° et HR intérieures (`measures` avec `pointType: "date"`) ;
+  - ces relevés ne sont pas demandés pour les mises à jour : les champs marqués `firstVisitOnly` sont masqués quand la révision est supérieure à 0 ;
+  - page de garde : une ligne par date supplémentaire (« Visite du 18/09/2026 : … »).
+- **Mise à la terre (25) :**
+  - Intérieur général, Électricité et plomberie : « Terre détectée » (oui / non) et « Impédance de boucle de terre mesurée » (relevés libres : emplacement et valeur en Ω) ;
+  - seuils à plusieurs niveaux, décrits dans le modèle (`bands`, `whenFalse`) :
+    - moins de 95 Ω : contrôle indicatif favorable ;
+    - de 95 à moins de 100 Ω : proche du seuil, à confirmer ;
+    - 100 Ω et plus : supérieure au seuil de référence ;
+    - terre non détectée : anomalie apparente de raccordement à la terre ;
+  - le message s'affiche à la saisie, à côté de chaque relevé, et s'imprime dans le rapport entre parenthèses.
+- **Caméra thermique (26) :**
+  - « Résultat caméra thermique » est retiré de la rubrique Fenêtres ;
+  - une seule question « Caméra thermique et relevés de température (périphérie des fenêtres, angles, pieds de plancher) », relevés et observation, juste avant « Autres » (identifiant `pie-temperatures` conservé).
+- **Reprise automatique (G) :**
+  - au démarrage, et après une restauration, chaque dossier **non clôturé** (dernière visite en cours) dont le modèle est antérieur au modèle livré passe à la nouvelle version ;
+  - les dossiers clôturés gardent leur modèle ;
+  - la reprise est une fonction pure (`core/templates/migrations.ts`), appliquée en une transaction, sur toutes les visites du dossier :
+    - le texte du préambule (valeur et observation) passe dans le champ `preambule` de la visite ; les photos qui y étaient jointes passent dans les documents ;
+    - le résultat caméra thermique passe en tête de l'observation de la question fusionnée, avec ses repères (désordre, à sonder) et ses photos ; idem pour l'état repris et l'état initial des mises à jour ;
+    - le modèle du dossier est remplacé par le modèle livré (libellés compris, dont celui du lot 7a) ;
+  - un message indique le nombre de dossiers repris ; une visite ouverte attend la fin de la reprise avant de se charger ;
+  - pour les prochaines évolutions, la reprise sera proposée et non automatique.
+
+Tests écrits avant le code :
+- unitaires :
+  - `shipped-templates.spec` : contenu du modèle 1.2.0 ;
+  - `template-engine.spec` : seuils (94,9 / 95 / 99,9 / 100 Ω) et terre non détectée ;
+  - `migrations.spec` : préambule, fusion caméra thermique, photos, dossiers clôturés laissés tels quels, version déjà à jour ;
+  - `build-report.spec` : préambule et documents sur la page de garde, dates supplémentaires, messages des seuils ;
+  - `diag-repository` : reprise en une transaction ;
+- E2E `lot7c.spec` : préambule et document joint dans les Conditions de visite, message de seuil à la saisie, Word avec préambule, documents et interprétation.

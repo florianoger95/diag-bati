@@ -16,6 +16,7 @@ Spécification complète : [docs/SPEC.md](docs/SPEC.md).
 - **Lot 6c** : annotateur aux outils libellés, « Situer » en deux étapes, synthèse en liste + détail, pages Photos / Plans / Conclusion en cartes.
 - **Lot 7a** : retours utilisateurs de décembre 2026, ajustements rapides du rapport (deux logos, encadré « Légende », ordre des récapitulatifs, légende des seules couleurs « de sens »).
 - **Lot 7b** : photos imprimées sous leur paragraphe, plans et vues d'ensemble en tête de fiche, fenêtre de légende à chaque prise de vue, sommaire avec liste des plans.
+- **Lot 7c** : modèle 1.2.0 (préambule et documents sur l'année de construction dans les Conditions de visite, dates de visite supplémentaires, mise à la terre avec seuils, caméra thermique fusionnée avec les relevés de température) et reprise automatique des dossiers en cours.
 
 ## Charte 3DE (lot 6a)
 
