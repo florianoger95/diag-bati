@@ -47,8 +47,8 @@ test('mode avion : photo d’une pièce située sur le plan de son niveau', asyn
   await page.reload();
   await createProject(page, 'PROJET LOT 5C PLAN');
 
-  // deux plans de niveaux
-  await openSheet(page, /généralités/);
+  // deux plans de niveaux dans la bibliothèque (lot 7d)
+  await openSheet(page, /Plans et photos de référence/);
   const niveaux = await openItem(page, 'gen-plans-niveaux');
   await niveaux.getByTestId('plan-image').setInputFiles({ name: 'rdc.jpg', mimeType: 'image/jpeg', buffer: jpeg });
   await expect(niveaux.getByRole('button', { name: /^Plan 1/ })).toBeVisible();
@@ -61,16 +61,14 @@ test('mode avion : photo d’une pièce située sur le plan de son niveau', asyn
   await addPhotos(page, { name: 'p.jpg', mimeType: 'image/jpeg', buffer: jpeg });
   await expect(item.getByRole('button', { name: /^Photo 1/ })).toBeVisible();
 
-  // plusieurs niveaux : le plan se choisit en tête de la liste des questions
+  // aucun plan dans la pièce : « Situer » propose de copier le plan de son niveau
   const situer = actionBar(page).getByRole('button', { name: 'Situer photo 1' });
   await situer.click();
-  await expect(page.getByText('Choisissez d’abord le plan de référence, en tête de la liste des questions.')).toBeVisible();
-  const select = page.getByLabel('Plan de référence de la fiche');
-  await select.selectOption({ label: await select.locator('option').nth(2).innerText() });
-  await situer.click();
+  const picker = page.getByRole('dialog', { name: 'Copier un plan dans la fiche' });
+  await picker.getByRole('button', { name: /^Plan 2/ }).click();
 
   await expect(page.getByRole('status', { name: 'Situer la photo 1' }).getByText('Touchez l’endroit de la prise de vue')).toBeVisible();
-  await expect(page.getByRole('dialog', { name: 'Annotation 2' })).toBeVisible(); // plan du R+1
+  await expect(page.getByRole('dialog', { name: 'Annotation 1' })).toBeVisible(); // copie du R+1, imprimée en tête de la pièce
   await drag(page, [0.4, 0.5], [0.7, 0.5]);
   await page.getByRole('button', { name: 'Terminé' }).click();
 
@@ -79,9 +77,8 @@ test('mode avion : photo d’une pièce située sur le plan de son niveau', asyn
   await expect(item.getByRole('button', { name: /^Photo 1.*située sur le plan/ })).toBeVisible();
   await expect(actionBar(page).getByRole('button', { name: /^Situer/ })).toBeDisabled();
 
-  // la pastille fléchée est sur le plan du R+1
-  await openSheet(page, /généralités/);
-  await openItem(page, 'gen-plans-niveaux');
-  await niveaux.getByRole('button', { name: /^Plan 2/ }).click();
+  // la pastille fléchée est sur la copie de la pièce
+  const reperage = await openItem(page, 'reperage');
+  await reperage.getByRole('button', { name: /^Plan 1/ }).click();
   await expect(page.locator('.annotator canvas')).toHaveAttribute('aria-label', 'Annotations : 1');
 });

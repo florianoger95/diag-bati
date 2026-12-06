@@ -36,8 +36,8 @@ export function validateTemplate(input: unknown): ValidationResult {
   for (const key of ['projectFields', 'visitFields', 'sections'] as const) {
     if (!Array.isArray(t[key])) errors.push(`${key} doit être une liste.`);
   }
-  if (t.sectionFooter !== undefined && !Array.isArray(t.sectionFooter)) {
-    errors.push('sectionFooter doit être une liste.');
+  for (const key of ['sectionHeader', 'sectionFooter'] as const) {
+    if (t[key] !== undefined && !Array.isArray(t[key])) errors.push(`${key} doit être une liste.`);
   }
   if (errors.length) return { ok: false, errors };
 
@@ -99,6 +99,7 @@ export function validateTemplate(input: unknown): ValidationResult {
 
   (t.projectFields ?? []).forEach((it) => { checkItem(it, 'projectFields'); claim(it?.id, 'projectFields'); });
   (t.visitFields ?? []).forEach((it) => { checkItem(it, 'visitFields'); claim(it?.id, 'visitFields'); });
+  (t.sectionHeader ?? []).forEach((it) => { checkItem(it, 'sectionHeader'); claim(it?.id, 'sectionHeader'); });
   (t.sectionFooter ?? []).forEach((it) => { checkItem(it, 'sectionFooter'); claim(it?.id, 'sectionFooter'); });
 
   if ((t.sections ?? []).length === 0) errors.push('Le modèle doit contenir au moins une section.');
@@ -127,8 +128,8 @@ export function validateTemplate(input: unknown): ValidationResult {
     }
   }
 
-  // plans de référence : des items plan existants (de n'importe quelle section)
-  const planItems = new Set((t.sections ?? []).flatMap((s) => (Array.isArray(s?.items) ? s.items : []))
+  // plans de référence : des items plan existants (de n'importe quelle section, ou de l'en-tête de section)
+  const planItems = new Set([...(t.sectionHeader ?? []), ...(t.sections ?? []).flatMap((s) => (Array.isArray(s?.items) ? s.items : []))]
     .filter((i) => i?.type === 'photo' && i.photoKind === 'plan').map((i) => i.id));
   for (const section of t.sections ?? []) {
     const ref = isObject(section) ? section.referencePlan : undefined;

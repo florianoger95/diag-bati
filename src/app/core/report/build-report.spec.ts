@@ -512,3 +512,29 @@ describe('buildReport', () => {
     expect(model.fileBaseName).toBe('2026-10-001 PROJET MAISON DES TILLEULS');
   });
 });
+
+describe('bibliothèque de plans non imprimée et plans de repérage (lot 7d)', () => {
+  const t = resolveTemplate({
+    ...template,
+    sectionHeader: [{ id: 'reperage', label: 'Plans de repérage', type: 'photo', photoKind: 'plan', required: false, copyFromReference: true }],
+    sections: template.sections.map((s) => (s.id === 'generalites' ? { ...s, print: false, header: false } : s)),
+  });
+  const copy = photo({
+    id: 'copie', number: 4, instanceId: 'bat-a', itemId: 'reperage', kind: 'plan', blobId: 'b', sourceId: 'plan1',
+    annotations: [{ id: 'b', kind: 'badge', x: 0.5, y: 0.5, n: 1, size: 0.03, color: '#0000FF', photoId: 'ph1' }],
+  });
+  const report = buildReport(input({ template: t, photos: [...photos, copy] }));
+
+  it('n’imprime pas la bibliothèque', () => {
+    const all = texts(report.blocks);
+    expect(all.some((s) => s.includes('Couvert et sec'))).toBe(false);
+    expect(all).not.toContain('GÉNÉRALITÉS');
+  });
+
+  it('imprime la copie en tête de sa fiche, avec la légende de la question par défaut, et dans la liste des plans', () => {
+    const i = report.blocks.findIndex((b) => plain(b) === 'BÂTIMENT A');
+    expect(report.blocks[i + 1]).toMatchObject({ type: 'plan', photo: { photoId: 'copie', caption: 'Plans de repérage' } });
+    const toc = report.blocks.find((b) => b.type === 'toc');
+    expect(toc && toc.type === 'toc' && toc.plans.map((p) => p.text).join('|')).toContain('Plans de repérage');
+  });
+});

@@ -12,7 +12,8 @@ export interface PhotoView {
   located?: boolean;
 }
 
-export type MediaSource = 'camera' | 'library' | 'pdf' | 'plan-photo' | 'sketch';
+/** `reference` : copie depuis la bibliothèque de plans et photos de référence (lot 7d). */
+export type MediaSource = 'camera' | 'library' | 'pdf' | 'plan-photo' | 'sketch' | 'reference';
 
 export interface MediaRequest {
   source: MediaSource;
@@ -44,6 +45,9 @@ export interface MediaRequest {
     }
     @if (!readonly() && showActions()) {
       <div class="actions">
+        @if (reference()) {
+          <button class="btn btn-small" type="button" (click)="add.emit({ source: 'reference' })"><app-icon name="plans" size="sm" />Depuis les plans de référence</button>
+        }
         @if (mode() === 'plan') {
           <button class="btn btn-small" type="button" (click)="pdf.click()"><app-icon name="doc" size="sm" />Plan PDF</button>
           <button class="btn btn-small" type="button" (click)="planImage.click()"><app-icon name="image" size="sm" />Image du plan</button>
@@ -87,6 +91,8 @@ export class PhotoStripComponent {
   /** `document` : photos et PDF joints (lot 7c). */
   readonly mode = input<'photo' | 'plan' | 'compact' | 'document'>('photo');
   readonly readonly = input(false);
+  /** Bouton « Depuis les plans de référence » (plans de repérage, lot 7d). */
+  readonly reference = input(false);
   readonly showThumbs = input(true);
   readonly showActions = input(true);
   /** Toucher une photo la sélectionne (« Situer photo n »), la toucher à nouveau l'ouvre. Plans et croquis s'ouvrent directement. */

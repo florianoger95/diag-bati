@@ -41,8 +41,8 @@ describe('modèle 1.2.0 du diagnostic (lot 7c)', () => {
   const section = (id: string) => t.sections.find((s) => s.id === id)!;
   const field = (id: string) => t.visitFields.find((f) => f.id === id)!;
 
-  it('porte la version 1.2.0', () => {
-    expect(t.version).toBe('1.2.0');
+  it('porte la version 1.3.0 (lot 7d)', () => {
+    expect(t.version).toBe('1.3.0');
   });
 
   it('conditions de visite : relevés intérieurs, dates supplémentaires, préambule puis documents (remarques 2, 6, 7)', () => {
@@ -78,5 +78,34 @@ describe('modèle 1.2.0 du diagnostic (lot 7c)', () => {
     const merged = section('pieces').items.find((i) => i.id === 'pie-temperatures')!;
     expect(merged.label).toBe('Caméra thermique et relevés de température (périphérie des fenêtres, angles, pieds de plancher)');
     expect(merged.observation).not.toBe(false);
+  });
+});
+
+describe('modèle 1.3.0 du diagnostic : plans et photos de référence (lot 7d)', () => {
+  const t = resolveTemplate(read('diagnostic-bati-ancien.json'));
+  const section = (id: string) => t.sections.find((s) => s.id === id)!;
+
+  it('bibliothèque « Plans et photos de référence » non imprimée, sans en-tête ni pied (remarque 3)', () => {
+    const g = section('generalites');
+    expect(g).toMatchObject({ label: 'Plans et photos de référence', print: false, header: false, footer: false });
+    expect(g.items.filter((i) => i.type === 'photo').map((i) => i.id)).toEqual([
+      'gen-plan-masse', 'gen-plan-toiture', 'gen-plans-facades', 'gen-plan-sous-sol', 'gen-plans-niveaux', 'gen-plans-pieces',
+      'gen-plan-combles', 'gen-plans-coupe', 'gen-photos-environnement', 'gen-photos-facades',
+    ]);
+    expect(g.items.find((i) => i.id === 'gen-plans-pieces')).toMatchObject({ label: 'Plans ou photos des pièces', photoKind: 'plan' });
+    expect(g.items.find((i) => i.id === 'gen-plans-facades')!.label).toBe('Plans ou photos des façades');
+    expect(g.items.find((i) => i.id === 'gen-plan-toiture')!.label).toBe('Plans des toitures');
+  });
+
+  it('chaque fiche imprimée commence par « Plans de repérage », copiables depuis la bibliothèque (remarque 4)', () => {
+    for (const s of t.sections.slice(1)) {
+      expect(s.items[0]).toMatchObject({
+        id: 'reperage', label: 'Plans de repérage', type: 'photo', photoKind: 'plan', copyFromReference: true, fromHeader: true,
+      });
+      expect(s.referencePlan!.items[0]).toBe('reperage');
+    }
+    expect(section('generalites').items.some((i) => i.fromHeader)).toBe(false);
+    expect(section('pieces').referencePlan).toMatchObject({ choose: true });
+    expect(section('pieces').referencePlan!.items).toContain('gen-plans-pieces');
   });
 });

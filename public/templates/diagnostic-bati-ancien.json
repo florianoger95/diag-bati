@@ -1,7 +1,7 @@
 {
   "$schema": "./checklist-template.schema.json",
   "templateId": "diagnostic-bati-ancien",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "label": "Diagnostic du bâti ancien — étude terrain",
   "description": "Les 8 fiches terrain : généralités, couverture, façades, environnement, sous-sols, intérieur général, pièces, combles.",
   "optionSets": {
@@ -57,6 +57,10 @@
     { "id": "documents-construction", "label": "Documents sur l'année de construction", "type": "photo", "photoKind": "document", "required": false,
       "helpText": "Archives, cadastre, cartes postales anciennes… Photos ou PDF, imprimés après le préambule." }
   ],
+  "sectionHeader": [
+    { "id": "reperage", "label": "Plans de repérage", "type": "photo", "photoKind": "plan", "copyFromReference": true, "required": false,
+      "helpText": "Copiez un ou plusieurs plans ou photos de « Plans et photos de référence », puis zoomez et recadrez sur la partie utile. Les photos de la fiche se situent dessus." }
+  ],
   "sectionFooter": [
     { "id": "commentaires", "label": "Commentaires", "type": "text", "multiline": true, "role": "comment", "required": false, "observation": false },
     { "id": "preconisations", "label": "Préconisations", "type": "actions", "role": "recommendation", "required": false, "observation": false },
@@ -68,16 +72,20 @@
     {
       "id": "generalites",
       "referencePlan": {"items": ["gen-plan-masse"]},
-      "label": "Visite sur site — généralités",
+      "label": "Plans et photos de référence",
+      "helpText": "Bibliothèque de la visite, non imprimée (sauf le plan de masse en page de garde) : chaque fiche en copie les plans et photos utiles dans ses « Plans de repérage ».",
+      "print": false,
+      "header": false,
       "footer": false,
       "items": [
         { "id": "gen-plans", "label": "Plans", "type": "heading", "required": false,
           "helpText": "Légende standardisée d'un plan à l'autre. Murs de façade, puis refends, puis cloisons en distinguant porteur / semi-porteur / non porteur, enterré / semi-enterré / mitoyen ; portes et fenêtres, conduits de cheminée, poteaux / piliers, baies obstruées, traces de maçonneries antérieures ; position des fermes ; hauteurs sous plafond et faux-plafonds." },
         { "id": "gen-plan-masse", "label": "Plan de masse", "type": "photo", "photoKind": "plan", "required": false },
-        { "id": "gen-plan-toiture", "label": "Plan de toiture", "type": "photo", "photoKind": "plan", "required": false },
-        { "id": "gen-plans-facades", "label": "Plans de façades", "type": "photo", "photoKind": "plan", "required": false },
+        { "id": "gen-plan-toiture", "label": "Plans des toitures", "type": "photo", "photoKind": "plan", "required": false },
+        { "id": "gen-plans-facades", "label": "Plans ou photos des façades", "type": "photo", "photoKind": "plan", "required": false },
         { "id": "gen-plan-sous-sol", "label": "Plan du sous-sol", "type": "photo", "photoKind": "plan", "required": false },
         { "id": "gen-plans-niveaux", "label": "Plans des niveaux", "type": "photo", "photoKind": "plan", "required": false },
+        { "id": "gen-plans-pieces", "label": "Plans ou photos des pièces", "type": "photo", "photoKind": "plan", "required": false },
         { "id": "gen-plan-combles", "label": "Plan des combles", "type": "photo", "photoKind": "plan", "required": false },
         { "id": "gen-plans-coupe", "label": "Plans de coupe significatifs (si nécessaire)", "type": "photo", "photoKind": "plan", "required": false },
         { "id": "gen-photos", "label": "Photos", "type": "heading", "required": false },
@@ -89,7 +97,7 @@
     },
     {
       "id": "couverture",
-      "referencePlan": {"items": ["couv-plan-types", "couv-plan-desordres", "gen-plan-toiture", "gen-plan-masse"]},
+      "referencePlan": {"items": ["reperage", "couv-plan-types", "couv-plan-desordres", "gen-plan-toiture", "gen-plan-masse"]},
       "label": "Diagnostic couverture",
       "repeatable": { "noun": "Bâtiment", "suggestions": ["Bâtiment A", "Bâtiment B", "Bâtiment C", "Annexe", "Ensemble des couvertures"], "min": 1 },
       "items": [
@@ -168,7 +176,7 @@
     },
     {
       "id": "facades",
-      "referencePlan": {"items": ["gen-plans-facades", "gen-plan-masse"]},
+      "referencePlan": {"items": ["reperage", "gen-plans-facades", "gen-plan-masse"]},
       "label": "Diagnostic façades",
       "helpText": "Check-list façade par façade.",
       "repeatable": { "noun": "Façade", "suggestions": ["Façade nord", "Façade sud", "Façade est", "Façade ouest", "Pignon"], "min": 1 },
@@ -257,7 +265,7 @@
     },
     {
       "id": "environnement",
-      "referencePlan": {"items": ["gen-plan-masse"]},
+      "referencePlan": {"items": ["reperage", "gen-plan-masse"]},
       "label": "Diagnostic environnement et mitoyenneté",
       "items": [
         { "id": "env-arbres", "label": "Arbre proche de la maison", "type": "boolean", "required": false,
@@ -284,7 +292,7 @@
     },
     {
       "id": "sous-sols",
-      "referencePlan": {"items": ["gen-plan-sous-sol", "gen-plans-niveaux"]},
+      "referencePlan": {"items": ["reperage", "gen-plan-sous-sol", "gen-plans-niveaux"]},
       "label": "Diagnostic sous-sols et fondations",
       "items": [
         { "id": "cave", "label": "Cave ou sous-sol", "type": "heading", "required": false },
@@ -329,7 +337,7 @@
     },
     {
       "id": "interieur-general",
-      "referencePlan": {"items": ["gen-plans-niveaux"]},
+      "referencePlan": {"items": ["reperage", "gen-plans-niveaux"]},
       "label": "Diagnostic intérieur général",
       "items": [
         { "id": "int-elec-plomberie", "label": "1 — Électricité et plomberie", "type": "heading", "required": false },
@@ -402,7 +410,7 @@
     },
     {
       "id": "pieces",
-      "referencePlan": {"items": ["gen-plans-niveaux", "gen-plan-sous-sol", "gen-plan-combles"], "choose": true},
+      "referencePlan": {"items": ["reperage", "gen-plans-niveaux", "gen-plans-pieces", "gen-plan-sous-sol", "gen-plan-combles"], "choose": true},
       "label": "Diagnostic intérieur pièce par pièce",
       "repeatable": { "noun": "Pièce", "suggestions": ["Entrée", "Cuisine", "Salon", "Salle à manger", "Chambre", "Salle de bain", "WC", "Bureau", "Dégagement", "Combles aménagés"], "min": 1 },
       "items": [
@@ -487,7 +495,7 @@
     },
     {
       "id": "combles",
-      "referencePlan": {"items": ["gen-plan-combles", "gen-plan-toiture"]},
+      "referencePlan": {"items": ["reperage", "gen-plan-combles", "gen-plan-toiture"]},
       "label": "Diagnostic combles et charpente",
       "repeatable": { "noun": "Comble", "suggestions": ["Combles", "Combles bâtiment A", "Combles bâtiment B"], "min": 1 },
       "items": [

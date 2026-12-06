@@ -85,6 +85,15 @@ describe('validateTemplate', () => {
     expect(errors).toContain('inconnu');
   });
 
+  it('accepte un plan de référence pris dans l’en-tête de section, refuse un doublon (lot 7d)', () => {
+    const t = sampleTemplate();
+    t.sectionHeader = [{ id: 'reperage', label: 'Plans de repérage', type: 'photo', photoKind: 'plan', required: false }];
+    t.sections[1].referencePlan = { items: ['reperage', 'gen-plan'] };
+    expect(validateTemplate(t).errors).toEqual([]);
+    t.sectionHeader.push({ id: 'gen-temps', label: 'Doublon', type: 'text', required: false });
+    expect(validateTemplate(t).errors.join('\n')).toContain('gen-temps');
+  });
+
   it('vérifie le format de templateId et de version', () => {
     const t = sampleTemplate();
     t.templateId = 'Mon Modèle';
@@ -108,6 +117,18 @@ describe('resolveTemplate', () => {
     const couv = resolved.sections[1].items;
     expect(couv.slice(-3).map((i) => i.id)).toEqual(['commentaires', 'preconisations', 'securite']);
     expect(couv.slice(-3).every((i) => i.fromFooter)).toBe(true);
+  });
+
+  it('ajoute l’en-tête de section en tête des fiches, sauf si header: false (lot 7d)', () => {
+    const t = sampleTemplate();
+    const r = resolveTemplate({
+      ...t,
+      sectionHeader: [{ id: 'reperage', label: 'Plans de repérage', type: 'photo', photoKind: 'plan', required: false }],
+      sections: t.sections.map((s) => (s.id === 'generalites' ? { ...s, header: false } : s)),
+    });
+    expect(r.sections[0].items.map((i) => i.id)).toEqual(['gen-temps', 'gen-plan']);
+    expect(r.sections[1].items[0]).toMatchObject({ id: 'reperage', fromHeader: true });
+    expect(r.sections[1].items.at(-1)!.fromFooter).toBe(true);
   });
 
   it('n’altère pas le modèle d’origine', () => {

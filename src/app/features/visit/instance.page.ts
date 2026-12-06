@@ -278,12 +278,7 @@ export class InstancePage {
   async locate(): Promise<void> {
     const photo = this.toLocate();
     if (!photo) return;
-    const target = this.store.locateTarget(this.instanceId());
-    if ('plan' in target) {
-      await this.router.navigate(this.store.link('photos', target.plan.id), { queryParams: { locate: photo.id } });
-      return;
-    }
-    this.dialogs.notify(target.message, true);
-    if (target.choose) this.store.questionsOpen.set(true);
+    const plan = await this.store.locatePlan(this.instanceId());
+    if (plan) await this.router.navigate(this.store.link('photos', plan.id), { queryParams: { locate: photo.id } });
   }
 }

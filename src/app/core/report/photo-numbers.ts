@@ -46,7 +46,7 @@ export function reportPhotoOrder(
         if (master) order.push(master);
         break;
       case 'body':
-        for (const section of template.sections) {
+        for (const section of template.sections.filter((s) => s.print !== false)) {
           const instances = visit.instances.filter((i) => i.sectionId === section.id).sort((a, b) => a.order - b.order);
           for (const instance of instances) {
             // comme dans le rapport (lot 7b) : plans et croquis en tête, vues d'ensemble, puis photos question par question

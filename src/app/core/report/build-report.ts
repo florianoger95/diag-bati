@@ -376,7 +376,8 @@ function instanceBlocks(b: Builder, section: ResolvedSection, instanceId: string
 
 function body(b: Builder, skip: Set<string>): void {
   const { visit, template, config } = b.input;
-  for (const section of template.sections) {
+  // la bibliothèque de plans et photos de référence n'est pas imprimée (lot 7d, remarque 3)
+  for (const section of template.sections.filter((s) => s.print !== false)) {
     const instances = visit.instances.filter((i) => i.sectionId === section.id).sort((a, c) => a.order - c.order);
     const parts = instances
       .map((inst) => ({ inst, blocks: instanceBlocks(b, section, inst.id, skip) }))

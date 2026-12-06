@@ -581,7 +581,7 @@ export class AnnotatorPage {
     const directed = Math.hypot(dx, dy) * this.scale() >= MIN_DIRECTION_PX;
     return {
       id: 'draft', kind: 'badge', x: at[0], y: at[1], n: this.store.number(photo), photoId: photo.id,
-      size: TEXT_SIZES.moyen * 0.75, color: this.color(),
+      size: TEXT_SIZES.petit * 0.75, color: this.color(),
       ...(directed ? { dir: Math.atan2(dy, dx) } : {}),
     };
   }
@@ -613,13 +613,9 @@ export class AnnotatorPage {
   async locateOnPlan(): Promise<void> {
     const photo = this.photo();
     if (!photo?.instanceId) return;
-    const target = this.store.locateTarget(photo.instanceId);
-    if (!('plan' in target)) {
-      this.dialogs.notify(target.message, true);
-      return;
-    }
     await this.flush();
-    await this.router.navigate(this.store.link('photos', target.plan.id), { queryParams: { locate: photo.id } });
+    const plan = await this.store.locatePlan(photo.instanceId);
+    if (plan) await this.router.navigate(this.store.link('photos', plan.id), { queryParams: { locate: photo.id } });
   }
 
   // ---- pivoter / recadrer un plan (avant annotation) ------------------------------

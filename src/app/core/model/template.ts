@@ -74,6 +74,8 @@ export interface Item {
   whenFalse?: { level: BandLevel; message: string };
   /** Champ des conditions de visite masqué dans les mises à jour (relevés). */
   firstVisitOnly?: boolean;
+  /** Question « Plans de repérage » : copie d'images de la bibliothèque de plans dans la fiche (lot 7d). */
+  copyFromReference?: boolean;
   /** Champ observation affiché (défaut : true sauf heading). */
   observation?: boolean;
   multiline?: boolean;
@@ -86,6 +88,10 @@ export interface Section {
   repeatable?: { noun: string; suggestions?: string[]; min?: number };
   /** Ajouter le sectionFooter du modèle (défaut : true). */
   footer?: boolean;
+  /** Ajouter le sectionHeader du modèle (défaut : true). */
+  header?: boolean;
+  /** Fiche imprimée dans le rapport (défaut : true ; bibliothèque de plans : false, lot 7d). */
+  print?: boolean;
   /**
    * Plan sur lequel situer les photos de la fiche : items plan candidats, par ordre de préférence
    * (plans de la fiche elle-même d'abord). `choose` : le plan se choisit sur la fiche (niveau d'une pièce).
@@ -103,6 +109,8 @@ export interface ChecklistTemplate {
   optionSets?: Record<string, EnumOption[]>;
   projectFields: Item[];
   visitFields: Item[];
+  /** Items ajoutés en tête de chaque section (plans de repérage, lot 7d). */
+  sectionHeader?: Item[];
   sectionFooter?: Item[];
   sections: Section[];
 }
@@ -112,13 +120,15 @@ export interface ResolvedItem extends Omit<Item, 'options'> {
   options?: EnumOption[];
   /** Vrai pour les items issus du sectionFooter. */
   fromFooter?: boolean;
+  /** Vrai pour les items issus du sectionHeader. */
+  fromHeader?: boolean;
 }
 
 export interface ResolvedSection extends Omit<Section, 'items'> {
   items: ResolvedItem[];
 }
 
-export interface ResolvedTemplate extends Omit<ChecklistTemplate, 'projectFields' | 'visitFields' | 'sectionFooter' | 'sections' | 'optionSets'> {
+export interface ResolvedTemplate extends Omit<ChecklistTemplate, 'projectFields' | 'visitFields' | 'sectionHeader' | 'sectionFooter' | 'sections' | 'optionSets'> {
   projectFields: ResolvedItem[];
   visitFields: ResolvedItem[];
   sections: ResolvedSection[];

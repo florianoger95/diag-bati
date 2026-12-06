@@ -533,6 +533,7 @@ Ordre de grandeur : 120 photos ≈ 60 Mo par dossier.
 | 7a | Retours utilisateurs de décembre 2026, ajustements rapides du rapport : légende des seules couleurs « de sens », récapitulatif des sondages déplacé, observations sans retrait, espace avant les sous-chapitres, reportage photographique retiré, synthèse des désordres sans n° de photos, encadré « Légende » en tête, deux logos, libellé façade | Rapport PDF et Word d'un dossier réel : deux logos, encadré « Légende » sur la page de garde, sondages entre désordres et travaux ; plan avec pastilles rouges sans ligne de légende rouge |
 | 7b | Photos sous leur paragraphe, plans et vues d'ensemble en tête de fiche, synthèse de fiche en dernier, fenêtre de légende à chaque prise de vue, sommaire avec liste des plans | Rapport PDF et Word : sommaire paginé, photos sous leur paragraphe ; photo prise avec sa légende saisie |
 | 7c | Modèle 1.2.0 : préambule et documents sur l'année de construction dans les Conditions de visite, dates de visite supplémentaires, mise à la terre avec seuils, caméra thermique fusionnée avec les relevés de température · reprise automatique des dossiers en cours | Dossier en cours repris au démarrage ; impédance de 100 Ω signalée « supérieure au seuil » à la saisie et dans le rapport |
+| 7d | Modèle 1.3.0 : bibliothèque « Plans et photos de référence » non imprimée, plans de repérage copiés dans chaque fiche (zoom et recadrage), « Situer » sur un plan de la fiche, pastille petite · reprise proposée des dossiers en cours | Plan de niveau copié dans une pièce, recadré sur la pièce, photo située dessus ; rapport sans la bibliothèque |
 
 ### 9.1 Lot 5b — détail
 
@@ -890,7 +891,7 @@ Remarques 2, 6, 25, 26 et 7, et décision G. Le modèle « Diagnostic du bâti a
     - le résultat caméra thermique passe en tête de l'observation de la question fusionnée, avec ses repères (désordre, à sonder) et ses photos ; idem pour l'état repris et l'état initial des mises à jour ;
     - le modèle du dossier est remplacé par le modèle livré (libellés compris, dont celui du lot 7a) ;
   - un message indique le nombre de dossiers repris ; une visite ouverte attend la fin de la reprise avant de se charger ;
-  - pour les prochaines évolutions, la reprise sera proposée et non automatique.
+  - pour les prochaines évolutions, la reprise sera proposée et non automatique (lot 7d).
 
 Tests écrits avant le code :
 - unitaires :
@@ -900,3 +901,40 @@ Tests écrits avant le code :
   - `build-report.spec` : préambule et documents sur la page de garde, dates supplémentaires, messages des seuils ;
   - `diag-repository` : reprise en une transaction ;
 - E2E `lot7c.spec` : préambule et document joint dans les Conditions de visite, message de seuil à la saisie, Word avec préambule, documents et interprétation.
+
+#### Lot 7d — plans et photos de référence
+
+Remarques 3 et 4, précisions de la relecture : copie propre à chaque fiche, zoom et recadrage, pastille petite. Le modèle passe en **1.3.0**.
+
+- **Bibliothèque (3) :**
+  - la fiche « Visite sur site — généralités » devient « Plans et photos de référence » ;
+  - elle n'est pas imprimée (`print: false` sur la section) ; le plan de masse reste en page de garde ;
+  - elle contient les plans de masse, des toitures, des façades (plans ou photos), des niveaux, des pièces (plans ou photos, nouvelle question), des combles, les coupes, et les vues générales ;
+  - ses images ne prennent pas de numéro avant les fiches imprimées.
+- **Plans de repérage (4) :**
+  - chaque fiche imprimée commence par la question « Plans de repérage » (`sectionHeader` du modèle, comme `sectionFooter`) ;
+  - « Depuis les plans de référence » ouvre la bibliothèque ; on coche un ou plusieurs plans ou photos ;
+  - chaque image cochée devient une **copie propre à la fiche** : même image (`blobId` partagé, rien n'est dupliqué en mémoire), annotations vides, légende reprise de l'original (sinon le libellé de sa question), `sourceId` vers l'original ;
+  - l'original reste vierge dans la bibliothèque ;
+  - une copie de plan encore vierge peut être pivotée, **zoomée et recadrée** (outil du lot 5a ; la nouvelle image ne remplace que celle de la copie) ;
+  - on peut aussi importer directement un plan dans « Plans de repérage » ;
+  - rapport : les copies s'impriment en tête de la fiche (lot 7b), avec les seules annotations de la fiche ; elles figurent dans la liste des plans.
+- **« Situer » (4) :**
+  - le plan de la fiche est choisi parmi ses propres plans (copies et plans de la fiche) ;
+  - un seul : il est pris ; plusieurs : le premier, modifiable par le sélecteur en tête de la liste des questions (choix imposé pour les pièces, comme au lot 5c) ;
+  - aucun : « Situer » propose de copier un plan de la bibliothèque dans la fiche, puis y situe la photo ;
+  - la pastille de repérage est **petite** par défaut.
+- **Reprise des dossiers en cours :**
+  - comme décidé pour les évolutions suivantes, elle est **proposée** : au démarrage, une fenêtre annonce le modèle 1.3.0 et le nombre de dossiers en cours ; « Reprendre » ou « Plus tard » (la question revient au démarrage suivant) ;
+  - la reprise copie dans chaque fiche les plans de la bibliothèque où ses photos sont situées, avec leurs seules pastilles (et les autres annotations du plan) ; le plan de référence choisi suit sa copie ;
+  - un dossier encore en 1.1 reçoit les deux reprises (1.2.0 et 1.3.0) avec le même accord.
+
+Tests écrits avant le code :
+- unitaires :
+  - `shipped-templates.spec` : modèle 1.3.0 (bibliothèque non imprimée, en-tête de fiche, plans de référence) ;
+  - `template-engine.spec` : `sectionHeader` en tête des fiches, sauf `header: false` ;
+  - `reference-plan.spec` : plans propres d'abord, copie proposée sans plan propre, ancien comportement sans en-tête ;
+  - `build-report.spec`, `photo-numbers.spec` : section non imprimée ;
+  - `migrations.spec` : copies des plans situés par fiche, étape à confirmer ;
+  - `diag-repository` : copie d'une image (blob partagé), recadrage d'une copie sans toucher l'original ;
+- E2E `lot7d.spec` : copie depuis la bibliothèque, recadrage, « Situer » sur la copie avec une petite pastille, bibliothèque absente du rapport.

@@ -12,23 +12,26 @@ import {
   ResolvedTemplate,
 } from '../model/template';
 
-/** Remplace les optionSets par leurs options et ajoute le pied de section. Ne modifie pas l'entrée. */
+/** Remplace les optionSets par leurs options et ajoute l'en-tête et le pied de section. Ne modifie pas l'entrée. */
 export function resolveTemplate(template: ChecklistTemplate): ResolvedTemplate {
   const sets = template.optionSets ?? {};
-  const resolveItem = (item: Item, fromFooter = false): ResolvedItem => {
+  const resolveItem = (item: Item, from?: 'header' | 'footer'): ResolvedItem => {
     const options: EnumOption[] | undefined =
       typeof item.options === 'string' ? sets[item.options] : item.options;
     const resolved: ResolvedItem = { ...item, options: options?.map((o) => ({ ...o })) };
     if (resolved.options === undefined) delete resolved.options;
-    if (fromFooter) resolved.fromFooter = true;
+    if (from === 'footer') resolved.fromFooter = true;
+    if (from === 'header') resolved.fromHeader = true;
     return resolved;
   };
+  const header = template.sectionHeader ?? [];
   const footer = template.sectionFooter ?? [];
   const sections: ResolvedSection[] = template.sections.map((section) => ({
     ...section,
     items: [
+      ...(section.header === false ? [] : header.map((i) => resolveItem(i, 'header'))),
       ...section.items.map((i) => resolveItem(i)),
-      ...(section.footer === false ? [] : footer.map((i) => resolveItem(i, true))),
+      ...(section.footer === false ? [] : footer.map((i) => resolveItem(i, 'footer'))),
     ],
   }));
   return {

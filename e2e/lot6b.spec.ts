@@ -109,7 +109,8 @@ test('portrait : liste en tiroir, choix de l’urgence au-dessus de la barre, qu
   await list.locator('[data-q="couv-tuiles-etat"]').click();
   await expect(list).toBeHidden();
   await expect(page.getByRole('heading', { level: 2, name: 'État des tuiles' })).toBeVisible();
-  await expect(page.getByRole('button', { name: /^Questions 5\/\d+$/ })).toBeVisible();
+  // « Plans de repérage » en tête de fiche (lot 7d)
+  await expect(page.getByRole('button', { name: /^Questions 6\/\d+$/ })).toBeVisible();
 
   // choix de l'urgence : définitions, puis l'étiquette sur l'observation
   await page.locator('#item-couv-tuiles-etat').getByRole('textbox').fill('Tuiles poreuses.');

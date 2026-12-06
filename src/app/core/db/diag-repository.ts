@@ -13,7 +13,7 @@ import {
 } from '../model/data';
 import { ChecklistTemplate } from '../model/template';
 import { FirmInfo } from '../report/report-model';
-import { compareVersions, migrateProject } from '../templates/migrations';
+import { compareVersions, migrateProject, needsConfirmation } from '../templates/migrations';
 import { isPhotoVisible } from '../templates/template-engine';
 import { DiagDb } from './diag-db';
 
@@ -194,16 +194,36 @@ export class DiagRepository {
     });
   }
 
+  /** Dossiers d'un modèle plus ancien que `target`. */
+  private outdated(target: ChecklistTemplate): Promise<Project[]> {
+    return this.db.projects.filter((p) => p.templateId === target.templateId
+      && compareVersions(p.templateSnapshot?.version ?? p.templateVersion, target.version) < 0).toArray();
+  }
+
+  /** Nombre de dossiers en cours dont la reprise attend l'accord de l'utilisateur (lot 7d). */
+  async pendingMigrations(templates: readonly ChecklistTemplate[]): Promise<number> {
+    const { db } = this;
+    let count = 0;
+    for (const target of templates) {
+      for (const project of await this.outdated(target)) {
+        const visits = await db.visits.where('projectId').equals(project.id).toArray();
+        if (needsConfirmation({ project, visits, answers: [], photos: [] }, target)) count++;
+      }
+    }
+    return count;
+  }
+
   /**
    * Reprise des dossiers non clôturés vers les modèles fournis (lot 7c) : une transaction par dossier.
-   * Renvoie les dossiers repris.
+   * Une reprise à proposer (lot 7d) n'est faite qu'avec `confirmed`. Renvoie les dossiers repris.
    */
-  async migrateProjects(templates: readonly ChecklistTemplate[]): Promise<{ projectId: string; from: string; to: string }[]> {
+  async migrateProjects(
+    templates: readonly ChecklistTemplate[], options: { confirmed?: boolean } = {},
+  ): Promise<{ projectId: string; from: string; to: string }[]> {
     const { db } = this;
     const done: { projectId: string; from: string; to: string }[] = [];
     for (const target of templates) {
-      const candidates = await db.projects.filter((p) => p.templateId === target.templateId
-        && compareVersions(p.templateSnapshot?.version ?? p.templateVersion, target.version) < 0).toArray();
+      const candidates = await this.outdated(target);
       for (const candidate of candidates) {
         await db.transaction('rw', [db.projects, db.visits, db.answers, db.photos], async () => {
           const project = await db.projects.get(candidate.id);
@@ -211,7 +231,9 @@ export class DiagRepository {
           const visits = await db.visits.where('projectId').equals(project.id).toArray();
           const answers = await db.answers.where('visitId').anyOf(visits.map((v) => v.id)).toArray();
           const photos = await db.photos.where('projectId').equals(project.id).toArray();
-          const outcome = migrateProject({ project, visits, answers, photos }, target, this.deps.now());
+          const outcome = migrateProject({ project, visits, answers, photos }, target, this.deps.now(), {
+            confirmed: options.confirmed, uuid: this.deps.uuid,
+          });
           if (!outcome) return;
           await db.answers.bulkDelete(outcome.removed.map((a) => [a.visitId, a.instanceId, a.itemId] as [string, string, string]));
           await db.answers.bulkPut(outcome.answers);
@@ -583,6 +605,28 @@ export class DiagRepository {
         updatedAt: now,
       };
       await db.blobs.add(blob);
+      await db.photos.add(photo);
+      return photo;
+    });
+  }
+
+  /**
+   * Copie d'une image dans une fiche (plans de repérage, lot 7d) : même binaire, sans annotations, nouveau numéro.
+   * Recadrer la copie lui donne sa propre image ; supprimer l'original garde celle de la copie.
+   */
+  copyPhoto(visitId: string, sourceId: string, target: { instanceId: string; itemId: string; caption: string }): Promise<Photo> {
+    return this.mutateVisit(visitId, async (visit) => {
+      const { db } = this;
+      const source = await db.photos.get(sourceId);
+      if (!source || source.projectId !== visit.projectId) throw new NotFoundError('Photo');
+      const all = await db.photos.where('projectId').equals(visit.projectId).toArray();
+      const now = this.deps.now();
+      const photo: Photo = {
+        id: this.deps.uuid(), projectId: visit.projectId, blobId: source.blobId, instanceId: target.instanceId, itemId: target.itemId,
+        kind: source.kind, number: all.reduce((max, p) => Math.max(max, p.number), 0) + 1, caption: target.caption,
+        order: all.filter((p) => isPhotoVisible(p, visit.revision) && p.instanceId === target.instanceId && p.itemId === target.itemId).length,
+        annotations: [], sourceId: source.id, addedInRevision: visit.revision, createdAt: now, updatedAt: now,
+      };
       await db.photos.add(photo);
       return photo;
     });

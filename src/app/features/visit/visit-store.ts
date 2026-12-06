@@ -1,6 +1,6 @@
 import { computed, effect, inject, Injectable, OnDestroy, signal, untracked } from '@angular/core';
 import { linkedNumbersKey, locatedPhotoIds, withPhotoNumbers } from '../../core/annotation/shapes';
-import { ReferencePlan, resolveReferencePlan } from '../../core/templates/reference-plan';
+import { ReferencePlan, referenceLibrary, resolveReferencePlan } from '../../core/templates/reference-plan';
 import { TemplateMigrationService } from '../../core/services/template-migration.service';
 import { TemplateCatalogService } from '../../core/services/template-catalog.service';
 import { photoNumbers, PhotoOrderConfig } from '../../core/report/photo-numbers';
@@ -101,8 +101,10 @@ export class VisitStore implements OnDestroy {
   /** Plan de référence d'une fiche, ses candidats, et s'il reste à choisir. */
   referencePlan(instanceId: string): ReferencePlan {
     const instance = this.instance(instanceId);
-    if (!instance) return { candidates: [], needsChoice: false };
-    return resolveReferencePlan({ referencePlan: this.referenceConfig(instance.sectionId) }, instance, this.photos());
+    if (!instance) return { candidates: [], needsChoice: false, library: [] };
+    return resolveReferencePlan(
+      { referencePlan: this.referenceConfig(instance.sectionId), items: this.section(instance.sectionId)?.items }, instance, this.photos(),
+    );
   }
 
   /** La fiche a un plan de référence configuré dans le modèle. */
@@ -111,12 +113,88 @@ export class VisitStore implements OnDestroy {
     return !!instance && !!this.referenceConfig(instance.sectionId);
   }
 
-  /** Plan sur lequel situer une photo de la fiche, ou le message expliquant ce qui manque. */
-  locateTarget(instanceId: string): { plan: Photo } | { message: string; choose?: boolean } {
-    const { plan, needsChoice } = this.referencePlan(instanceId);
+  /** Plan sur lequel situer une photo de la fiche, les plans à copier dans la fiche (lot 7d), ou le message expliquant ce qui manque. */
+  locateTarget(instanceId: string): { plan: Photo } | { library: Photo[]; itemId: string } | { message: string; choose?: boolean } {
+    const { plan, needsChoice, library } = this.referencePlan(instanceId);
     if (plan) return { plan };
     if (needsChoice) return { message: 'Choisissez d’abord le plan de référence, en tête de la liste des questions.', choose: true };
-    return { message: 'Aucun plan de référence : importez d’abord le plan dans « Visite sur site — généralités ».' };
+    const instance = this.instance(instanceId);
+    const itemId = instance ? this.items(instance.sectionId).find((i) => i.copyFromReference)?.id : undefined;
+    if (library.length && itemId) return { library, itemId };
+    const libraryLabel = this.template()?.sections.find((s) => s.print === false)?.label ?? 'Visite sur site — généralités';
+    return { message: `Aucun plan de référence : importez d’abord le plan dans « ${libraryLabel} ».` };
+  }
+
+  /**
+   * Plan sur lequel situer une photo de la fiche. Sans plan dans la fiche (lot 7d), propose d'y copier un plan
+   * de la bibliothèque, qui devient son plan de repérage. undefined : rien à situer (message affiché ou abandon).
+   */
+  async locatePlan(instanceId: string): Promise<Photo | undefined> {
+    const target = this.locateTarget(instanceId);
+    if ('plan' in target) return target.plan;
+    if ('message' in target) {
+      this.dialogs.notify(target.message, true);
+      if (target.choose) this.questionsOpen.set(true);
+      return undefined;
+    }
+    let id: string | undefined;
+    if (target.library.length === 1) {
+      const p = target.library[0];
+      const ok = await this.dialogs.confirm('Copier le plan dans la fiche ?',
+        `${this.imageLabel(p)} sera copié dans « Plans de repérage » de la fiche pour y situer la photo. La copie se recadre sans toucher l’original.`,
+        { confirmLabel: 'Copier et situer' });
+      id = ok ? p.id : undefined;
+    } else {
+      id = (await this.dialogs.pick('Copier un plan dans la fiche',
+        'Aucun plan dans la fiche : touchez celui à copier dans « Plans de repérage » pour y situer la photo.',
+        target.library.map((p) => ({ id: p.id, label: this.imageLabel(p), url: this.thumbUrl(p) })), { multiple: false }))?.[0];
+    }
+    if (!id) return undefined;
+    return (await this.copyImages([id], { instanceId, itemId: target.itemId }))[0];
+  }
+
+  /** Bibliothèque de plans et photos de référence de la visite (fiches non imprimées, lot 7d). */
+  readonly library = computed(() => {
+    const template = this.template();
+    const visit = this.visit();
+    return template && visit ? referenceLibrary(template.sections, visit.instances, this.photos()) : [];
+  });
+
+  /** « Plan 2 — Plans des niveaux » : nature, numéro, légende ou libellé de la question. */
+  private imageLabel(p: Photo): string {
+    const kind = p.kind === 'photo' ? 'Photo' : p.kind === 'plan' ? 'Plan' : 'Croquis';
+    return `${kind} ${this.number(p)} — ${p.caption.trim() || this.targetLabel(p)}`;
+  }
+
+  /** « Depuis les plans de référence » : images de la bibliothèque cochées, copiées dans la question. */
+  private async copyFromLibrary(target: MediaTarget): Promise<void> {
+    if (this.readOnly() || !target.instanceId || !target.itemId) return;
+    const library = this.library();
+    if (!library.length) {
+      const label = this.template()?.sections.find((s) => s.print === false)?.label ?? '';
+      this.dialogs.notify(`Aucun plan ni photo de référence : importez-les d’abord dans « ${label} ».`, true);
+      return;
+    }
+    const ids = await this.dialogs.pick('Plans et photos de référence',
+      'Cochez les plans ou photos à copier dans la fiche. Chaque copie se recadre et s’annote sans toucher l’original.',
+      library.map((p) => ({ id: p.id, label: this.imageLabel(p), url: this.thumbUrl(p) })), { confirmLabel: 'Copier dans la fiche' });
+    if (ids?.length) await this.copyImages(ids, { instanceId: target.instanceId, itemId: target.itemId });
+  }
+
+  /** Copies (même image, sans annotations) ; légende reprise de l'original, sinon le libellé de sa question. */
+  private async copyImages(ids: string[], target: { instanceId: string; itemId: string }): Promise<Photo[]> {
+    const copies: Photo[] = [];
+    for (const id of ids) {
+      const source = this.photos().find((p) => p.id === id);
+      if (!source) continue;
+      const caption = source.caption.trim() || this.targetLabel(source);
+      const copy = await this.run(() => this.repo.copyPhoto(this.visit()!.id, id, { ...target, caption }));
+      if (!copy) continue;
+      copies.push(copy);
+      this.photos.update((list) => [...list, copy]);
+    }
+    await this.loadThumbs();
+    return copies;
   }
 
   setReferencePlan(instanceId: string, photoId: string | null) {
@@ -491,6 +569,9 @@ export class VisitStore implements OnDestroy {
         return request.files?.[0] ? this.importPdf(request.files[0], target) : undefined;
       case 'sketch':
         return this.addSketch(target);
+      case 'reference':
+        await this.copyFromLibrary(target);
+        return undefined;
     }
   }
 

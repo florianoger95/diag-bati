@@ -181,6 +181,8 @@ export interface Photo {
   caption: string;
   order: number;
   annotations: Shape[];
+  /** Copie d'une image de la bibliothèque de plans (plans de repérage, lot 7d) : l'original. */
+  sourceId?: string;
   addedInRevision: number;
   removedInRevision?: number;
   createdAt: number;

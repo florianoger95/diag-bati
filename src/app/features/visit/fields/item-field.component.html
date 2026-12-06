@@ -118,7 +118,7 @@
       }
       @case ('photo') {
         @if (withPhotos()) {
-          <app-photo-strip [photos]="photos()" [mode]="it.photoKind === 'plan' ? 'plan' : it.photoKind === 'document' ? 'document' : 'photo'" [readonly]="readonly()"
+          <app-photo-strip [photos]="photos()" [mode]="it.photoKind === 'plan' ? 'plan' : it.photoKind === 'document' ? 'document' : 'photo'" [readonly]="readonly()" [reference]="!!it.copyFromReference"
                            [showActions]="!lg || it.photoKind === 'plan'" [selectable]="lg" [selected]="selectedPhoto()"
                            (selectPhoto)="selectedPhoto.set($event)" (add)="media.emit($event)" (open)="openPhoto.emit($event)" />
         }

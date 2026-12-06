@@ -17,6 +17,7 @@
     },
     "projectFields": { "type": "array", "items": { "$ref": "#/$defs/item" } },
     "visitFields": { "type": "array", "items": { "$ref": "#/$defs/item" } },
+    "sectionHeader": { "description": "Items ajoutés en tête de chaque section (sauf header: false) : plans de repérage.", "type": "array", "items": { "$ref": "#/$defs/item" } },
     "sectionFooter": { "type": "array", "items": { "$ref": "#/$defs/item" } },
     "sections": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/section" } }
   },
@@ -41,6 +42,8 @@
         "label": { "type": "string" },
         "helpText": { "type": "string" },
         "footer": { "type": "boolean" },
+        "header": { "description": "Ajouter le sectionHeader du modèle (défaut : true).", "type": "boolean" },
+        "print": { "description": "Fiche imprimée dans le rapport (défaut : true). false : bibliothèque de plans et photos de référence.", "type": "boolean" },
         "repeatable": {
           "type": "object",
           "required": ["noun"],
@@ -110,6 +113,7 @@
         },
         "history": { "type": "boolean" },
         "photoKind": { "enum": ["photo", "plan", "document"] },
+        "copyFromReference": { "description": "Plans de repérage : copie d'images de la bibliothèque de plans dans la fiche, chacune recadrable.", "type": "boolean" },
         "observation": { "type": "boolean" },
         "multiline": { "type": "boolean" },
         "bands": {

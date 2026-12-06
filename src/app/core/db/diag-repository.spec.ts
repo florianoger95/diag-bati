@@ -239,13 +239,44 @@ describe('reprise des dossiers en cours vers le modèle livré (lot 7c)', () => 
     const closed = await repo.createProject(old, { projet: 'Clôturé', adresse: 'y' });
     await repo.closeVisit(closed.visit.id);
 
-    const done = await repo.migrateProjects([shipped]);
-    expect(done).toEqual([{ projectId: open.project.id, from: '1.1.1', to: '1.2.0' }]);
-    expect((await repo.getProject(open.project.id))!.templateVersion).toBe('1.2.0');
+    // reprise proposée (lot 7d) : rien sans accord
+    expect(await repo.pendingMigrations([shipped])).toBe(1);
+    expect(await repo.migrateProjects([shipped])).toEqual([]);
+    const done = await repo.migrateProjects([shipped], { confirmed: true });
+    expect(done).toEqual([{ projectId: open.project.id, from: '1.1.1', to: shipped.version }]);
+    expect(await repo.pendingMigrations([shipped])).toBe(0);
+    expect((await repo.getProject(open.project.id))!.templateVersion).toBe(shipped.version);
     expect((await repo.getVisit(open.visit.id))!.fields['preambule']).toBe('Maison de 1900.');
     expect((await repo.getAnswers(open.visit.id)).some((a) => a.itemId === 'gen-preambule')).toBe(false);
     expect((await repo.getProject(closed.project.id))!.templateVersion).toBe('1.1.1');
     // relancée : plus rien à reprendre
-    expect(await repo.migrateProjects([shipped])).toEqual([]);
+    expect(await repo.migrateProjects([shipped], { confirmed: true })).toEqual([]);
+  });
+});
+
+describe('plans de repérage (lot 7d)', () => {
+  it('copie une image dans une fiche sans dupliquer le binaire ; recadrer la copie laisse l’original', async () => {
+    const { visit } = await newProject();
+    const batA = 'bat-a';
+    const plan = await repo.addPhoto(visit.id, {
+      instanceId: 'generalites', itemId: 'gen-plan', kind: 'plan', caption: 'RDC',
+      image: new Blob(['i']), thumb: new Blob(['t']), width: 10, height: 10,
+    });
+    const copy = await repo.copyPhoto(visit.id, plan.id, { instanceId: batA, itemId: 'reperage', caption: 'RDC' });
+    expect(copy).toMatchObject({
+      blobId: plan.blobId, instanceId: batA, itemId: 'reperage', kind: 'plan', caption: 'RDC', sourceId: plan.id,
+      annotations: [], number: plan.number + 1, order: 0, addedInRevision: 0,
+    });
+    expect(await db.blobs.count()).toBe(1);
+
+    const cropped = await repo.replacePhotoImage(visit.id, copy.id, { image: new Blob(['j']), thumb: new Blob(['u']), width: 5, height: 5 });
+    expect(cropped.blobId).not.toBe(plan.blobId);
+    expect((await db.photos.get(plan.id))!.blobId).toBe(plan.blobId);
+    expect(await db.blobs.count()).toBe(2);
+
+    // supprimer l'original garde l'image d'une copie non recadrée
+    const copy2 = await repo.copyPhoto(visit.id, plan.id, { instanceId: batA, itemId: 'reperage', caption: '' });
+    await repo.deletePhoto(visit.id, plan.id);
+    expect(await db.blobs.get(copy2.blobId)).toBeDefined();
   });
 });

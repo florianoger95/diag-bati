@@ -17,6 +17,7 @@ Spécification complète : [docs/SPEC.md](docs/SPEC.md).
 - **Lot 7a** : retours utilisateurs de décembre 2026, ajustements rapides du rapport (deux logos, encadré « Légende », ordre des récapitulatifs, légende des seules couleurs « de sens »).
 - **Lot 7b** : photos imprimées sous leur paragraphe, plans et vues d'ensemble en tête de fiche, fenêtre de légende à chaque prise de vue, sommaire avec liste des plans.
 - **Lot 7c** : modèle 1.2.0 (préambule et documents sur l'année de construction dans les Conditions de visite, dates de visite supplémentaires, mise à la terre avec seuils, caméra thermique fusionnée avec les relevés de température) et reprise automatique des dossiers en cours.
+- **Lot 7d** : modèle 1.3.0 — bibliothèque « Plans et photos de référence » non imprimée, « Plans de repérage » copiés dans chaque fiche (zoom et recadrage de la copie), « Situer » sur un plan de la fiche avec une petite pastille ; reprise des dossiers en cours proposée au démarrage.
 
 ## Charte 3DE (lot 6a)
 

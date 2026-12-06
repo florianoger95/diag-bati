@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Photo, SectionInstance } from '../model/data';
 import { ResolvedSection } from '../model/template';
-import { planCandidates, resolveReferencePlan } from './reference-plan';
+import { planCandidates, referenceLibrary, resolveReferencePlan } from './reference-plan';
 
 function photo(id: string, partial: Partial<Photo>): Photo {
   return {
@@ -47,5 +47,60 @@ describe('plan de référence d’une fiche', () => {
     expect(resolveReferencePlan(section(levels), room, plans)).toMatchObject({ plan: undefined, needsChoice: true });
     expect(resolveReferencePlan(section(levels), { ...room, referencePlanId: 'r1' }, plans).plan?.id).toBe('r1');
     expect(resolveReferencePlan(section(levels), room, plans.slice(0, 1)).plan?.id).toBe('rdc');
+  });
+});
+
+describe('plans de repérage propres à chaque fiche (lot 7d, remarque 4)', () => {
+  const reperage = { id: 'reperage', label: 'Plans de repérage', type: 'photo' as const, photoKind: 'plan' as const, required: false, copyFromReference: true };
+  const withCopies = (choose = false): Pick<ResolvedSection, 'referencePlan' | 'items'> => ({
+    referencePlan: { items: ['reperage', 'couv-plan-types', 'gen-plan-toiture'], ...(choose ? { choose } : {}) }, items: [reperage],
+  });
+  const lib = photo('toiture', { instanceId: 'generalites', itemId: 'gen-plan-toiture' });
+  const typesA = photo('typesA', { instanceId: 'bat-a', itemId: 'couv-plan-types' });
+  const a = photo('a', { instanceId: 'bat-b', itemId: 'reperage' });
+  const b = photo('b', { instanceId: 'bat-b', itemId: 'reperage', order: 1 });
+
+  it('sans plan dans la fiche : aucun plan, ceux des autres fiches sont proposés à la copie', () => {
+    const r = resolveReferencePlan(withCopies(), inst(), [lib, typesA]);
+    expect(r).toMatchObject({ plan: undefined, candidates: [], needsChoice: false });
+    expect(r.library.map((p) => p.id)).toEqual(['typesA', 'toiture']);
+  });
+
+  it('un plan dans la fiche : il est pris, la bibliothèque n’est plus proposée', () => {
+    expect(resolveReferencePlan(withCopies(), inst(), [lib, a])).toMatchObject({ plan: { id: 'a' }, candidates: [{ id: 'a' }], library: [] });
+  });
+
+  it('plusieurs : le premier ou celui choisi ; choix imposé pour les pièces', () => {
+    expect(resolveReferencePlan(withCopies(), inst(), [lib, a, b]).plan?.id).toBe('a');
+    expect(resolveReferencePlan(withCopies(), inst({ referencePlanId: 'b' }), [lib, a, b]).plan?.id).toBe('b');
+    // un plan de la bibliothèque choisi avant la reprise ne compte plus
+    expect(resolveReferencePlan(withCopies(), inst({ referencePlanId: 'toiture' }), [lib, a, b]).plan?.id).toBe('a');
+    expect(resolveReferencePlan(withCopies(true), inst(), [lib, a, b])).toMatchObject({ plan: undefined, needsChoice: true });
+    expect(resolveReferencePlan(withCopies(true), inst(), [lib, a]).plan?.id).toBe('a');
+  });
+
+  it('sans question « Plans de repérage » (dossier non repris) : comportement du lot 5c', () => {
+    const r = resolveReferencePlan({ referencePlan: { items: ['couv-plan-types', 'gen-plan-toiture'] } }, inst(), [lib, typesA]);
+    expect(r.plan?.id).toBe('typesA');
+    expect(r.library).toEqual([]);
+  });
+
+  it('bibliothèque : images des fiches non imprimées, dans l’ordre des questions puis d’ajout', () => {
+    const sections = [
+      { id: 'generalites', label: 'Plans et photos de référence', print: false, items: [
+        { id: 'gen-plan-masse', label: 'Plan de masse', type: 'photo' as const, required: false },
+        { id: 'gen-plans-niveaux', label: 'Plans des niveaux', type: 'photo' as const, required: false },
+      ] },
+      section(),
+    ];
+    const instances = [inst({ id: 'generalites', sectionId: 'generalites' }), inst()];
+    const list = [
+      photo('r1', { instanceId: 'generalites', itemId: 'gen-plans-niveaux', order: 1 }),
+      photo('masse', { instanceId: 'generalites', itemId: 'gen-plan-masse' }),
+      photo('rdc', { instanceId: 'generalites', itemId: 'gen-plans-niveaux' }),
+      photo('vue', { instanceId: 'generalites', itemId: 'gen-plan-masse', kind: 'photo', order: 1 }),
+      a,
+    ];
+    expect(referenceLibrary(sections, instances, list).map((p) => p.id)).toEqual(['masse', 'vue', 'rdc', 'r1']);
   });
 });

@@ -69,6 +69,17 @@ describe('numéros des photos dans l’ordre du rapport', () => {
     expect(n.get('a1')).toBe(2);
   });
 
+  it('une fiche non imprimée (bibliothèque, lot 7d) ne numérote pas ses images avant les fiches imprimées', () => {
+    const library = resolveTemplate({
+      ...sampleTemplate(),
+      sections: sampleTemplate().sections.map((s) => (s.id === 'generalites' ? { ...s, print: false } : s)),
+    });
+    const list = [...photos, photo('niveau', { number: 11, instanceId: 'generalites', itemId: 'gen-plan', kind: 'plan', order: 1 })];
+    const ids = reportPhotoOrder(library, visit([0, 1]), list, { ...config, blocks: [...config.blocks] }).map((p) => p.id);
+    expect(ids.slice(0, 2)).toEqual(['masse', 'planA']); // plan de masse toujours en page de garde
+    expect(ids.indexOf('niveau')).toBeGreaterThan(ids.indexOf('croquis'));
+  });
+
   it('sans plan de masse en page de garde, le plan reste à sa place dans les fiches', () => {
     const order = reportPhotoOrder(template, visit([0, 1]), photos, { blocks: ['body'] });
     expect(order.map((p) => p.id).slice(0, 3)).toEqual(['masse', 'planA', 'a1']);
